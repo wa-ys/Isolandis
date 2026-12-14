@@ -574,16 +574,18 @@ class MainActivity : Activity() {
         val s=Sheet("Download video")
         val info=s.note("Looking for available formats…")
         val title=pageName()
+        val page=pageUrl()
         val profile=siteName()
         val videoHeight=player?.videoSize?.height?:0
         fun load(){
             val list=nativeLink?.let {listOf(Source(it,if(videoHeight>0)"${videoHeight}p" else "Original"))}?:sources.values.toList().asReversed()
-            vault.choices(list){rows->runOnUiThread{
+            val yt=runCatching {URI(page).host.endsWith("youtube.com")}.getOrDefault(false)
+            vault.choices(if(yt)emptyList() else list,page){rows,error->runOnUiThread{
                 if(!s.dialog.isShowing||isDestroyed)return@runOnUiThread
-                info.text=if(rows.isEmpty())"No supported video found. Start playback and try again. Live, protected and split streams may be unavailable." else "Choose a source you have permission to save."
-                if(rows.isEmpty())return@runOnUiThread
+                info.text=if(rows.isEmpty())error?:"Start a video on this page and try again." else "Choose a source you have permission to save."
+                if(rows.isEmpty()){s.option("Try again"){chooseVideo()};return@runOnUiThread}
                 val field=EditText(this).apply {
-                    setSingleLine();setText(title);setTextColor(Color.WHITE);textSize=16f
+                    setSingleLine();setText(rows.firstOrNull()?.name?:title);setTextColor(Color.WHITE);textSize=16f
                     background=panel("091922","0B1720",14);setPadding(dp(12),0,dp(12),0)
                 }
                 s.add(field,dp(54))
@@ -957,17 +959,19 @@ class MainActivity : Activity() {
         val scroll=ScrollView(this).apply {isFillViewport=true}
         val col=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            gravity=Gravity.CENTER
-            val side=if(television)dp(56) else dp(28)
-            setPadding(side,dp(20),side,dp(58))
+            gravity=if(television)Gravity.CENTER else Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            val side=if(television)dp(56) else dp(14)
+            setPadding(side,dp(20),side,dp(22))
         }
         col.addView(label(if(managing)"Manage profiles" else "Who’s watching?",if(television)34 else 27).apply {
             setPadding(0,0,0,dp(26))
         })
-        val columns=minOf(saved.size+1,(resources.configuration.screenWidthDp/155).coerceIn(2,6))
-        val size=dp(if(television)106 else if(resources.configuration.screenWidthDp<350)96 else 110)
+        val phone=!television && resources.configuration.screenWidthDp<600
+        val columns=if(phone)4 else minOf(saved.size+1,(resources.configuration.screenWidthDp/155).coerceIn(2,6))
+        val cellWidth=(resources.displayMetrics.widthPixels-col.paddingLeft*2)/columns
+        val size=if(phone)minOf(dp(82),cellWidth*4/5) else dp(if(television)106 else 110)
         (saved+"").chunked(columns).forEach { group->
-            val row=LinearLayout(this).apply {gravity=Gravity.CENTER_HORIZONTAL}
+            val row=LinearLayout(this).apply {gravity=if(phone)Gravity.START else Gravity.CENTER_HORIZONTAL}
             repeat(group.size){i->
                 val url=group.getOrNull(i)
                 val tile=LinearLayout(this).apply{
@@ -976,7 +980,7 @@ class MainActivity : Activity() {
                     if(url!=null){
                         remoteFocus()
                         if(url.isEmpty()){
-                            addView(label("+",46,"E4E4E4").apply{background=panel("232323","161616",10)},size,size)
+                            addView(label("+",if(phone)30 else 46,"E4E4E4").apply{background=panel("232323","161616",10)},size,size)
                             setOnClickListener {editSite()}
                         }else{
                             val tileIcon=FrameLayout(this@MainActivity).apply {
@@ -998,14 +1002,14 @@ class MainActivity : Activity() {
                             setOnLongClickListener {editSite(url);true}
                         }
                         val text=if(url.isEmpty())"Add profile" else (if(managing)"Edit · " else "")+nickname(url)
-                        addView(label(text,if(television)16 else 14).apply{
+                        addView(label(text,if(phone)10 else if(television)16 else 14).apply{
                             setPadding(dp(1),dp(6),dp(1),0)
                             maxLines=1
                             ellipsize=android.text.TextUtils.TruncateAt.END
                         })
                     }
                 }
-                row.addView(tile,LinearLayout.LayoutParams(minOf(size+dp(40),(resources.displayMetrics.widthPixels-col.paddingLeft*2)/columns),size+dp(60)))
+                row.addView(tile,LinearLayout.LayoutParams(if(phone)cellWidth else minOf(size+dp(40),cellWidth),size+dp(if(phone)30 else 60)))
             }
             col.addView(row)
         }

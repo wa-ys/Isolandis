@@ -176,7 +176,7 @@ ipcMain.handle('control',async(e,action,value)=>{
           }catch{}
         }
       }
-      return await media.control(value.op,value.data,guest?entry():null)
+      return await media.control(value.op,value.data,guest?{...entry(),page:current}:null)
     }
     switch(action){
       case 'open':openSite(value);break
@@ -227,4 +227,5 @@ app.whenReady().then(()=>{
   create()
   app.on('activate',()=>{if(!win)create()})
 })
+app.on('before-quit',()=>require('./extractor.cjs').stopAll())
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()})

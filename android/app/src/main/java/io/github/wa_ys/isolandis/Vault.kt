@@ -9,8 +9,8 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 
-data class Source(val url:String,val label:String="Original",val stream:Boolean=url.substringBefore('?').endsWith(".m3u8",true))
-class Vault(ctx:Context){
+data class Source(val url:String,val label:String="Original",val stream:Boolean=url.substringBefore('?').endsWith(".m3u8",true),val height:Int?=null,val name:String?=null)
+class Vault(private val ctx:Context){
     private val prefs=ctx.getSharedPreferences("video_vault",0)
     private val dir=File(ctx.filesDir,"videos").apply {mkdirs()}
     private val pool=Executors.newFixedThreadPool(2)
@@ -37,7 +37,7 @@ class Vault(ctx:Context){
         val id=j.getString("id")
         if(live.containsKey(id))return
         prefs.edit().remove(id).apply()
-        if(id.startsWith("v-"))file(j).delete()
+        if(id.startsWith("v-"))dir.listFiles()?.filter {it.name.startsWith(id)}?.forEach {it.delete()}
     }
     fun file(j:JSONObject)=File(dir,j.getString("id")+j.getString("ext"))
     private fun connect(url:String,offset:Long=0,validator:String=""):HttpsURLConnection {
@@ -72,7 +72,7 @@ class Vault(ctx:Context){
             return lines
         }finally{c.disconnect()}
     }
-    fun choices(list:List<Source>,callback:(List<Source>)->Unit){
+    fun choices(list:List<Source>,page:String,callback:(List<Source>,String?)->Unit){
         pool.execute {
             val result=mutableListOf<Source>()
             list.take(12).forEach {s->
@@ -90,21 +90,31 @@ class Vault(ctx:Context){
                     }
                 }
             }
-            callback(result.distinctBy {it.url})
+            var error:String?=null
+            if(page.isNotBlank()&&(result.isEmpty()||list.any {it.stream}||page.contains("youtube.com/"))){
+                try{result.addAll(0,Extractor.inspect(ctx,page))}
+                catch(e:Exception){error=Extractor.problem(e);android.util.Log.w("MediaCheck","Lookup failed: "+e.javaClass.simpleName)}
+            }
+            callback(result.distinctBy {it.url to it.height},error)
         }
     }
     fun add(s:Source,title:String,profile:String){
         val j=JSONObject().put("id","v-"+UUID.randomUUID()).put("url",s.url).put("title",title.take(140))
             .put("profile",profile).put("date",System.currentTimeMillis()).put("label",s.label)
             .put("ext",if(s.stream)".ts" else if(s.url.substringBefore("?").endsWith(".webm",true))".webm" else ".mp4")
+        s.height?.let {j.put("height",it)}
         save(j);start(j)
     }
     fun active(j:JSONObject)=live.containsKey(j.getString("id"))
     fun status(j:JSONObject):String{
         val t=live[j.getString("id")]?:return j.optString("state","Paused")
-        return if(t.paused)"Pausing…" else if(t.total>0)"Downloading · "+(100*t.done/t.total)+"%" else "Downloading · "+(t.done/1048576)+" MB"
+        return if(t.paused)"Pausing…" else if(j.has("height")&&t.total==0L)"Preparing…" else if(t.total>0)"Downloading · "+(100*t.done/t.total)+"%" else "Downloading · "+(t.done/1048576)+" MB"
     }
-    fun pause(j:JSONObject){live[j.getString("id")]?.paused=true}
+    fun pause(j:JSONObject){
+        val id=j.getString("id")
+        live[id]?.paused=true
+        if(j.has("height"))kotlin.concurrent.thread {Extractor.cancel(id)}
+    }
     fun start(row:JSONObject){
         val j=JSONObject(row.toString())
         val id=j.getString("id")
@@ -114,7 +124,13 @@ class Vault(ctx:Context){
             try{
                 val url=j.getString("url")
                 val out=file(j)
-                java.io.RandomAccessFile(out,"rw").use {dest->
+                check(!task.paused)
+                if(j.has("height")){
+                    Extractor.download(ctx,url,j.getInt("height"),id,out){percent->
+                        if(percent>=0){task.total=100;task.done=percent.toLong()}
+                        if(task.paused)Extractor.cancel(id)
+                    }
+                }else java.io.RandomAccessFile(out,"rw").use {dest->
                     val buf=ByteArray(65536)
                     fun transfer(c:HttpsURLConnection,ts:Boolean){
                         var bytes=0L

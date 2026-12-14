@@ -1,6 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto')
 const {pathToFileURL}=require('node:url')
 const {address}=require('./policy.cjs')
+const extractor=require('./extractor.cjs')
 const mediaUrl=u=>address(u).href
 function playlist(text,url){
  const lines=text.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
@@ -44,7 +45,9 @@ function library(root){
    running.set(j.id,ctrl);j.state='Downloading'
    try{
     save()
-    if(j.hls){
+    if(Number.isInteger(j.height)){
+      await extractor.transfer(j,file(j),signal)
+    }else if(j.hls){
       const {parts,durations}=await manifest(j.url,signal)
       if(!parts||parts.length>15000)throw Error()
       if(j.durations&&JSON.stringify(durations)!==JSON.stringify(j.durations))throw Error()
@@ -93,19 +96,26 @@ function library(root){
      case 'history':data.enabled=!!v;save();return
      case 'clear':data.history=[];save();return
      case 'choices':{
+       const page=entry?.page||entry?.url
+       const yt=page&&/(^|\.)youtube\.com$/i.test(address(page).hostname)
        const result=[]
-       for(const s of [...sources.values()].reverse().slice(0,12)){
+       for(const s of yt?[]:[...sources.values()].reverse().slice(0,12)){
         if(!s.hls)result.push(s)
         else try{
           const p=await manifest(s.url,AbortSignal.timeout(5000))
           result.push(...(p.variants||[s]))
         }catch{}
        }
+       if(page&&(!result.length||result.some(s=>s.hls))){
+         try{result.unshift(...await extractor.inspect(page))}
+         catch(e){if(!result.length)return {error:e.message}}
+       }
        return result.map(s=>({...s,host:address(s.url).hostname}))
      }
      case 'add':{
        const url=mediaUrl(v.url)
        const item={id:randomUUID(),profile:entry.profile,title:v.title.trim().slice(0,140)||entry.title,date:Date.now(),url,hls:!!v.hls,ext:/\.webm$/i.test(address(url).pathname)?'webm':'mp4',label:v.label,state:'Paused',done:0}
+       if(Number.isInteger(v.height)&&v.height>=0&&v.height<=16384)item.height=v.height
        data.jobs.unshift(item);save();void start(item);return true
      }
      case 'resume':if(j)void start(j);return

@@ -8,7 +8,7 @@
 
 | Platform | Download |
 | --- | --- |
-| Android phone, tablet or TV (Android 6+) | [Android APK](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Android.apk) |
+| Android phone, tablet or TV (Android 7+) | [Android APK](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Android.apk) |
 | Windows x64 | [Windows ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Windows-x64.zip) |
 | Linux x64 | [Linux tar.gz](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Linux-x64.tar.gz) |
 | macOS Apple silicon | [Mac ARM64 ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-macOS-arm64.zip) |
@@ -28,7 +28,9 @@
 2. Select **Downloads**, check the source and title, then select a quality if available. Keep the app open. Pause and resume are available for active transfers. Servers without validated byte ranges may restart a file. Expired links can require a fresh download.
 3. From Home choose **Downloads**. Search your titles or sites. Sort by date, title or profile. Play a completed video offline with the built-in controls. Starting a local video ends the current site session. Delete unwanted files here to free space.
 
-Use this for material you have permission to download. Detection supports direct HTTPS MP4 and WebM files and some unencrypted, finite HLS playlists with combined audio and video in MPEG-TS. The app reads available variants without upscaling. Some sites only provide the original file. DRM, live streams, separated audio tracks, login-dependent links, redirects and many YouTube streams are unsupported. A Play button depends on successful transfer. Your device must support the codec.
+**Choose a quality.** Isolandis can now inspect the video page itself, including public YouTube watch pages, using yt-dlp. It offers the resolutions the site reports and uses FFmpeg to combine audio and video when needed. Direct MP4, WebM and simple HLS downloads retain their existing transfer paths. For other sources open the individual video page and choose **Downloads** from the floating dot. Initial setup and format lookup can take a minute.
+
+Only download media you have permission to save. Availability varies by site, region and codec. The extractor contacts the video provider independently, without importing your browser cookies. It cannot unlock DRM or guarantee access to a particular title. A paused transfer may restart if a provider changes its source. The universal APK includes four Android CPU architectures and requires Android 7 or newer. [Version 1.3.0 for Android 6](https://github.com/wa-ys/Isolandis/releases/tag/v1.3.0) retains the previous feature set.
 
 **Watch history is off by default.** Enable it in History to keep up to 150 recent page links with title, date and site profile on your device. Playback signals can include autoplay. Titles fall back to a filename or site. Most query parameters are removed, so some pages may reopen at a different position. Turn recording off to stop future entries. Clear history to remove existing ones.
 
@@ -92,9 +94,12 @@ Requires Node.js 24 and npm. From the repository directory run
 
 ```sh
 npm ci
+node scripts/engines.mjs
 npm test
 npm start
 ```
+
+Packaging downloads pinned, SHA-256 verified tools from upstream GitHub releases. See [component sources](NOTICE.md). For the optional online integration test set `TEST_YOUTUBE=1` and run `node test/videos.cjs` to download a low-resolution Blender Foundation test film and play the temporary file.
 
 Run `npm run smoke` with a graphical desktop for a real Electron UI test using local fixtures. Run `npm run pack` to create a portable archive for the current platform under `dist/`. The [build workflow](.github/workflows/build.yml) builds packages on native runners.
 

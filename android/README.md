@@ -1,6 +1,6 @@
 # Isolandis for Android
 
-[Download the signed APK](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Android.apk) for Android 6 or newer. This package has its own app identity and does not replace other apps.
+[Download the signed APK](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Android.apk) for Android 7 or newer. This package has its own app identity and does not replace other apps.
 
 <img src="../docs/android.png" width="300" alt="Isolandis Android library">
 
@@ -12,7 +12,7 @@ On supported WebViews the app creates a new profile for each visit and requests 
 
 ## Build
 
-Open this directory in Android Studio with Android SDK 35 and JDK 17 or later. Run `./gradlew assembleDebug` or `gradlew.bat assembleDebug` on Windows. Release builds are unsigned until signed by the publisher. Signing credentials are never included in the repository.
+The universal APK includes an on-demand Python runtime, yt-dlp, QuickJS and FFmpeg. The build retrieves a checksum-pinned yt-dlp release from GitHub. Open this directory in Android Studio with Android SDK 35 and JDK 17 or later. Run `./gradlew assembleDebug` or `gradlew.bat assembleDebug` on Windows. Release builds are unsigned until signed by the publisher. Signing credentials are never included in the repository.
 
-The release APK was tested on an Android 15 phone emulator for installation, opening an HTTPS page and direct MP4 playback. TV and physical devices are unverified for this build.
+The release APK was tested on an Android 15 phone emulator for installation, opening an HTTPS page direct MP4 playback, YouTube resolution discovery and offline playback. TV and physical devices are unverified for this build.
 

@@ -45,9 +45,9 @@ async function choices(){
  const info=el('p','Checking available formats…')
  const rows=await api('choices')
  if(gen!==step)return
- info.textContent=rows?.length?'Select a source you have permission to save.':'No supported video detected. Start playback and try again. Live, protected and split streams may be unavailable.'
- if(!rows?.length)return
- const title=el('input');title.placeholder='Video title (optional)';title.maxLength=140
+ info.textContent=rows?.length?'Select a source you have permission to save.':(rows?.error||'Start a video on this page and try again.')
+ if(!rows?.length){btn("Try again",choices);return}
+ const title=el('input');title.value=rows[0].name||'';title.placeholder='Video title (optional)';title.maxLength=140
  for(const r of rows)btn(r.label+' · '+(r.hls?'HLS':'Video')+' · '+r.host,async()=>{
    if(await api('add',{...r,title:title.value}))list()
  })
@@ -86,6 +86,7 @@ async function play(j){
  hls.loadSource('https://offline.invalid/index.m3u8');hls.attachMedia(v)
 }
 function progress(j){
+ if(j.state==='Downloading'&&j.height!=null&&!j.total)return 'Preparing…'
  return j.state+' · '+j.label+(j.state==='Ready'?'':j.total?' · '+Math.floor(100*j.done/j.total)+'%':' · '+Math.round(j.done/1048576)+' MB')
 }
 async function list(history=false){
