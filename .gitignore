@@ -7,3 +7,12 @@ dist/
 test-results/
 assets/icon.ico
 assets/icon.icns
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/build/
+android/local.properties
+*.jks
+*.keystore
+*.apk
+.idea/

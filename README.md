@@ -4,15 +4,29 @@
 <p align="center"><b>Open a video site without bringing your everyday browser session along.</b></p>
 <p align="center"><a href="https://github.com/wa-ys/Isolandis/releases">Download</a> · <a href="#what-gets-blocked">How filtering works</a> · <a href="#privacy-boundaries">Privacy</a> · <a href="#build-from-source">Build from source</a></p>
 
+## Downloads
+
+| Platform | Download |
+| --- | --- |
+| Android phone, tablet or TV (Android 6+) | [Android APK](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-Android.apk) |
+| Windows x64 | [Windows ZIP](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-Windows-x64.zip) |
+| Linux x64 | [Linux tar.gz](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-Linux-x64.tar.gz) |
+| macOS Apple silicon | [Mac ARM64 ZIP](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-macOS-arm64.zip) |
+| macOS Intel | [Mac x64 ZIP](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-macOS-x64.zip) |
+
+**Android** · Download the signed APK directly. It starts with an empty library. [Android guide and source](android/README.md).
+
+**Desktop** · The instructions below cover Windows, Linux and macOS.
+
 ![Isolandis library with an empty address field and an illustrated coastal lighthouse](docs/library.png)
 
 ## Why use it?
 
 A friend sends you a video link. You want to watch it without signing into your usual accounts, collecting site cookies in your browser, or chasing pop-ups across your desktop. Paste the HTTPS address into Isolandis, watch, and select **Library** when you're done.
 
-Every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no preloaded catalogue, account requirement, or app analytics. Saving a site is optional. Only its origin is saved, leaving out the path, query and fragment.
+On desktop, every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no preloaded catalogue, account requirement, or app analytics. Saving a site is optional. Only its origin is saved, leaving out the path, query and fragment.
 
-## Get started
+## Desktop setup
 
 1. Download the archive for your computer from [Releases](https://github.com/wa-ys/Isolandis/releases). Choose Windows x64, Linux x64, or macOS for Apple silicon (arm64) or Intel (x64), as available.
 2. Extract the entire archive. On Windows launch **Isolandis.exe** from the extracted folder. On Linux run `./Isolandis` in the extracted folder. On macOS open **Isolandis.app**. These preview builds lack commercial code signing and Apple notarization. If your OS blocks the package, build from source or wait for a signed release.
@@ -61,3 +75,4 @@ Windows x64 source and packaged app tests cover library controls, the comparison
 ## License and credits
 
 Isolandis is licensed under [GPL-3.0-only](LICENSE). See [third-party notices](NOTICE.md) for the filtering engine, icons and other components. Independent project, unaffiliated with YouTube, Ghostery or the sites you visit.
+
