@@ -9,8 +9,8 @@ android {
         applicationId = "io.github.wa_ys.isolandis"
         minSdk = 23
         targetSdk = 35
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 110
+        versionName = "1.1.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

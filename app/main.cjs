@@ -6,6 +6,11 @@ app.setName('Isolandis')
 const file=name=>path.join(app.getPath('userData'),name)
 const read=(name,fallback)=>{try{return fs.readFileSync(file(name),'utf8')}catch{return fallback}}
 let win,guest,engine,sites=[],counter,first,current,problem='',enabled=true,expanded=false
+function profile(obj){
+  const u=address(typeof obj==='string'?obj:obj.url)
+  const icon=Number.isInteger(obj.icon)&&obj.icon>=0&&obj.icon<6?obj.icon:3
+  return {url:u.origin,name:String(obj.name||'').trim().slice(0,36)||u.host,icon}
+}
 function report(){
   if(!win||win.isDestroyed())return
   win.webContents.send('state',{sites,active:!!guest,current,counter,problem,enabled,expanded,extended:fs.existsSync(file('lists.txt'))})
@@ -88,11 +93,14 @@ ipcMain.handle('control',async(e,action,value)=>{
     switch(action){
       case 'open':openSite(value);break
       case 'save':{
-        const u=address(value)
-        sites=[u.origin,...sites.filter(s=>s!==u.origin)].slice(0,100)
+        const p=profile(value),old=sites.find(s=>s.url===(value.previous||p.url))
+        if(typeof value==='string'&&old)break
+        if(value.previous && value.previous!==p.url && sites.some(s=>s.url===p.url))return false
+        if(old)sites[sites.indexOf(old)]=p
+        else sites.push(p)
         fs.writeFileSync(file('library.json'),JSON.stringify(sites));break
       }
-      case 'remove':sites=sites.filter(s=>s!==value);fs.writeFileSync(file('library.json'),JSON.stringify(sites));break
+      case 'remove':sites=sites.filter(s=>s.url!==value);fs.writeFileSync(file('library.json'),JSON.stringify(sites));break
       case 'close':closeSite();break
       case 'reload':guest?.webContents.reload();break
       case 'back':guest?.webContents.navigationHistory.goBack();break
@@ -118,7 +126,7 @@ function create(){
   win.loadFile(path.join(__dirname,'index.html'))
 }
 app.whenReady().then(()=>{
-  try{sites=JSON.parse(read('library.json','[]')).map(s=>address(s).origin)}catch{sites=[]}
+  try{sites=JSON.parse(read('library.json','[]')).map(profile)}catch{sites=[]}
   engine=makeEngine(read('lists.txt',''))
   create()
   app.on('activate',()=>{if(!win)create()})

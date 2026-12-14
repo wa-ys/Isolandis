@@ -279,6 +279,80 @@ class MainActivity : Activity() {
         return true
     }
 
+    private val avatars=intArrayOf(R.drawable.avatar0,R.drawable.avatar1,R.drawable.avatar2,
+        R.drawable.avatar3,R.drawable.avatar4,R.drawable.avatar5)
+    private var managing=false
+    private fun nickname(url:String)=prefs.getString("title:"+url,null) ?: URI(url).rawAuthority
+    private fun editSite(previous:String?=null){
+        val form=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(16),dp(10),dp(16),0)
+        }
+        val name=EditText(this).apply {
+            hint="Name (optional)"
+            setSingleLine()
+            if(previous!=null)setText(nickname(previous))
+        }
+        val site=EditText(this).apply {
+            hint="Website address"
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine()
+            setText(previous.orEmpty())
+        }
+        var choice=prefs.getInt("avatar:"+previous,3)
+        val picker=LinearLayout(this)
+        val titles=listOf("Cinema","Peaks","Museum","Cat","Planet","Robot")
+        fun paint(){
+            for(i in avatars.indices) picker.getChildAt(i).apply {
+                alpha=if(i==choice)1f else 0.60f
+                isSelected=i==choice
+                background=if(isFocused || isSelected)panel(if(isFocused)"FFFFFF" else "77EED7","0A4448",8) else null
+            }
+        }
+        for(i in avatars.indices){
+            picker.addView(ImageView(this).apply {
+                setImageResource(avatars[i])
+                contentDescription=titles[i]
+                setPadding(dp(3),dp(3),dp(3),dp(3))
+                isFocusable=true
+                setOnClickListener {choice=i;paint()}
+                setOnFocusChangeListener {_,_->paint()}
+            },LinearLayout.LayoutParams(0,dp(47),1f))
+        }
+        paint()
+        form.addView(picker)
+        form.addView(name)
+        form.addView(site)
+        form.addView(label("Only the main address is saved.",13,"B5C9CE"))
+        val d=AlertDialog.Builder(this).setTitle(if(previous==null)"Add profile" else "Edit profile")
+            .setView(ScrollView(this).apply {addView(form)})
+            .setPositiveButton("Save",null).setNegativeButton("Cancel",null)
+        if(previous!=null)d.setNeutralButton("Remove"){_,_->
+            val saved=prefs.getStringSet("library",emptySet()).orEmpty()
+            prefs.edit().putStringSet("library",saved-previous).remove("title:"+previous).remove("avatar:"+previous).apply()
+            showHome()
+        }
+        val dialog=d.show()
+        dialog.getButton(-1).setOnClickListener {
+            val raw=site.text.toString().trim()
+            val url=if(raw.contains("://"))raw else "https://"+raw
+            if(!validUrl(url)){site.error="Enter a valid HTTPS website";return@setOnClickListener}
+            val origin="https://"+URI(url).rawAuthority.lowercase()
+            val saved=prefs.getStringSet("library",emptySet()).orEmpty().toMutableSet()
+            if(origin!=previous && origin in saved){site.error="Already saved";return@setOnClickListener}
+            val edit=prefs.edit()
+            if(previous!=null){
+                saved.remove(previous)
+                edit.remove("title:"+previous).remove("avatar:"+previous)
+            }
+            val title=name.text.toString().trim().take(36).ifBlank {URI(origin).rawAuthority}
+            edit.putStringSet("library",saved+origin).putString("title:"+origin,title)
+                .putInt("avatar:"+origin,choice).apply()
+            dialog.dismiss()
+            showHome()
+        }
+    }
+
     private fun showHome() {
         closePage()
         root.removeAllViews()
@@ -298,9 +372,9 @@ class MainActivity : Activity() {
             background=panel("142533","142533",19)
             clipToOutline=true
         }
-        col.addView(art,LinearLayout.LayoutParams(-1,dp(if(television) 124 else 155)).apply {setMargins(0,dp(23),0,dp(22))})
+        col.addView(art,LinearLayout.LayoutParams(-1,dp(if(television) 86 else 108)).apply {setMargins(0,dp(15),0,dp(14))})
         col.addView(label("Your space to watch.",26).apply { gravity=Gravity.START })
-        col.addView(label("Enter an HTTPS address to start a new visit.",14,"B1C4D0").apply {gravity=Gravity.START;setPadding(0,dp(6),0,dp(18))})
+        col.addView(label("Enter an HTTPS address to start a new visit.",14,"B1C4D0").apply {gravity=Gravity.START;setPadding(0,dp(4),0,dp(12))})
         val field=EditText(this).apply {
             setSingleLine()
             hint="Website address"
@@ -339,25 +413,62 @@ class MainActivity : Activity() {
         field.setOnEditorActionListener { _,action,_ ->
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO){go.performClick();true}else false
         }
-        val saved=prefs.getStringSet("library",emptySet()).orEmpty().sorted()
-        col.addView(label("Saved sites  ·  "+saved.size,18).apply {gravity=Gravity.START;setPadding(0,dp(26),0,dp(12))})
-        if(saved.isEmpty()) col.addView(label("No saved sites yet",14,"9BAFBD").apply {gravity=Gravity.START})
-        for(url in saved){
-            val host=URI(url).rawAuthority
-            val button=label(host,16).apply {
-                background=panel("192F3D","10232F",12)
-                remoteFocus()
-                setOnClickListener {openProfile(SiteProfile(host,mutableListOf(url)),0)}
-                setOnLongClickListener {
-                    AlertDialog.Builder(this@MainActivity).setMessage("Remove "+host+"?")
-                        .setPositiveButton("Remove"){_,_->prefs.edit().putStringSet("library",saved.toSet()-url).apply();showHome()}
-                        .setNegativeButton("Cancel",null).show()
-                    true
+        val saved=prefs.getStringSet("library",emptySet()).orEmpty().sortedBy{nickname(it).lowercase()}
+        if(saved.isEmpty())managing=false
+        val titleRow=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL}
+        titleRow.addView(label("Site profiles",19).apply {gravity=Gravity.START},LinearLayout.LayoutParams(0,-2,1f))
+        if(saved.isNotEmpty()) titleRow.addView(label(if(managing)"Done" else "Manage",14,"77EED7").apply {
+            remoteFocus()
+            setOnClickListener {managing=!managing;showHome()}
+        },dp(82),dp(45))
+        col.addView(titleRow,-1,dp(56))
+        val columns=if(television)6 else (resources.configuration.screenWidthDp/114).coerceIn(3,6)
+        val size=if(television)dp(82) else dp(70)
+        (saved+"").chunked(columns).forEach { group->
+            val row=LinearLayout(this)
+            repeat(columns){i->
+                val url=group.getOrNull(i)
+                val tile=LinearLayout(this).apply{
+                    orientation=LinearLayout.VERTICAL
+                    gravity=Gravity.CENTER
+                    if(url!=null){
+                        remoteFocus()
+                        if(url.isEmpty()){
+                            addView(label("+",32,"77EED7").apply{background=panel("183744","102735",16)},size,size)
+                            setOnClickListener {editSite()}
+                        }else{
+                            addView(ImageView(this@MainActivity).apply{
+                                setImageResource(avatars[prefs.getInt("avatar:"+url,3)])
+                            },size,size)
+                            setOnClickListener {if(managing)editSite(url) else openProfile(SiteProfile(nickname(url),mutableListOf(url)),0)}
+                            setOnLongClickListener {editSite(url);true}
+                        }
+                        val text=if(url.isEmpty())"Add profile" else (if(managing)"Edit · " else "")+nickname(url)
+                        addView(label(text,if(television)15 else 12).apply{
+                            setPadding(dp(1),dp(6),dp(1),0)
+                            maxLines=1
+                            ellipsize=android.text.TextUtils.TruncateAt.END
+                        })
+                    }
                 }
+                row.addView(tile,LinearLayout.LayoutParams(0,size+dp(42),1f))
             }
-            col.addView(button,LinearLayout.LayoutParams(-1,dp(52)).apply {bottomMargin=dp(9)})
+            col.addView(row)
         }
-        col.addView(label("Hold a saved site to remove it.",13,"A1B6C3").apply {gravity=Gravity.START;setPadding(0,dp(14),0,0)})
+        if(saved.isEmpty()){
+            col.addView(label("Add YouTube, Blender & Internet Archive",13,"77EED7").apply{
+                remoteFocus()
+                setOnClickListener {
+                    val edit=prefs.edit()
+                    val examples=listOf("www.youtube.com" to "YouTube","www.blender.org" to "Blender","archive.org" to "Internet Archive")
+                    examples.forEachIndexed { i,(address,title)->
+                        edit.putString("title:https://"+address,title).putInt("avatar:https://"+address,i)
+                    }
+                    edit.putStringSet("library",examples.map{"https://"+it.first}.toSet()).apply()
+                    showHome()
+                }
+            },-1,dp(48))
+        }
         scroll.addView(col)
         root.addView(scroll)
         if(television)field.requestFocusFromTouch()

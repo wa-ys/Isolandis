@@ -8,11 +8,11 @@
 
 | Platform | Download |
 | --- | --- |
-| Android phone, tablet or TV (Android 6+) | [Android APK](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-Android.apk) |
-| Windows x64 | [Windows ZIP](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-Windows-x64.zip) |
-| Linux x64 | [Linux tar.gz](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-Linux-x64.tar.gz) |
-| macOS Apple silicon | [Mac ARM64 ZIP](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-macOS-arm64.zip) |
-| macOS Intel | [Mac x64 ZIP](https://github.com/wa-ys/Isolandis/releases/download/v1.0.0/Isolandis-macOS-x64.zip) |
+| Android phone, tablet or TV (Android 6+) | [Android APK](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Android.apk) |
+| Windows x64 | [Windows ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Windows-x64.zip) |
+| Linux x64 | [Linux tar.gz](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Linux-x64.tar.gz) |
+| macOS Apple silicon | [Mac ARM64 ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-macOS-arm64.zip) |
+| macOS Intel | [Mac x64 ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-macOS-x64.zip) |
 
 **Android** · Download the signed APK directly. It starts with an empty library. [Android guide and source](android/README.md).
 
@@ -20,11 +20,19 @@
 
 ![Isolandis library with an empty address field and an illustrated coastal lighthouse](docs/library.png)
 
+## Site profiles
+
+Start with an empty library, or select **Add YouTube, Blender & Internet Archive**. The three examples are optional. Adding them does not visit the sites. Each tile has a local picture, so the library never needs to fetch icons from your sites.
+
+Use **Add profile** to pick one of six avatars, enter a name and save an HTTPS site. Choose **Manage profiles** on desktop or **Manage** on Android to edit or remove a profile. You can also long-press a tile on Android. The name, picture choice and site origin stay on the device. Profiles are shortcuts, not separate user accounts.
+
+<img src="docs/android.png" width="260" alt="Android site profiles"> <img src="docs/edit-profile.png" width="260" alt="Choosing an avatar and editing a profile">
+
 ## Why use it?
 
 A friend sends you a video link. You want to watch it without signing into your usual accounts, collecting site cookies in your browser, or chasing pop-ups across your desktop. Paste the HTTPS address into Isolandis, watch, and select **Library** when you're done.
 
-On desktop, every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no preloaded catalogue, account requirement, or app analytics. Saving a site is optional. Only its origin is saved, leaving out the path, query and fragment.
+On desktop, every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no account requirement or app analytics. Saving a site is optional. Only the origin of a website address is saved, leaving out the path, query and fragment.
 
 ## Desktop setup
 
@@ -75,4 +83,5 @@ Windows x64 source and packaged app tests cover library controls, the comparison
 ## License and credits
 
 Isolandis is licensed under [GPL-3.0-only](LICENSE). See [third-party notices](NOTICE.md) for the filtering engine, icons and other components. Independent project, unaffiliated with YouTube, Ghostery or the sites you visit.
+
 

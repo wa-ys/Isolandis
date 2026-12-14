@@ -15,27 +15,58 @@ $('#open').onsubmit=async e=>{
   if(!await send('open',raw))return toast('Enter a valid HTTPS website address.')
   $('#url').value='';$('#remember').checked=false
 }
-$('#add').onclick=()=>{$('output').textContent='';$('#savedUrl').value=$('#url').value;$('dialog').showModal()}
+let managing=false,profiles=[],previous,icon
+function picture(i){
+ const img=document.createElement('img')
+ img.src='../assets/avatars/avatar'+i+'.png';img.alt=''
+ return img
+}
+function edit(p){
+ previous=p?.url
+ $('#save h2').textContent=p?'Edit profile':'Add profile'
+ $('#remove').hidden=!p
+ $('output').textContent=''
+ $('#savedUrl').value=p?.url||$('#url').value
+ $('#nickname').value=p?.name||''
+ const pick=i=>{icon=i;all('#avatars button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))}
+ $('#avatars').replaceChildren()
+ ;['Cinema','Peaks','Museum','Cat','Planet','Robot'].forEach((name,i)=>{
+  const b=document.createElement('button');b.type='button';b.title=name;b.setAttribute('aria-label',name)
+  b.append(picture(i));b.onclick=()=>pick(i);$('#avatars').append(b)
+ })
+ pick(p?.icon??3)
+ $('dialog').showModal()
+}
 $('#cancel').onclick=()=>$('dialog').close()
+$('#remove').onclick=async()=>{await send('remove',previous);$('dialog').close()}
 $('#save').onsubmit=async e=>{
  e.preventDefault()
- if(await send('save',$('#savedUrl').value))$('dialog').close()
- else $('output').textContent='Enter a valid HTTPS website address.'
+ if(await send('save',{previous,url:$('#savedUrl').value,name:$('#nickname').value,icon}))$('dialog').close()
+ else $('output').textContent='Check that the address is valid and not already in use.'
 }
+$('#examples').onclick=async()=>{
+ for(const [name,url,icon] of [['YouTube','www.youtube.com',0],['Blender','www.blender.org',1],['Internet Archive','archive.org',2]])await send('save',{name,url,icon})
+}
+$('#manage').onclick=()=>{managing=!managing;render(profiles)}
 function render(sites){
+ profiles=sites
+ if(!sites.length)managing=false
+ $('#manage').hidden=!sites.length
+ $('#manage').textContent=managing?'Done':'Manage profiles'
  $('#cards').replaceChildren()
  $('#count').textContent=sites.length
  $('#empty').hidden=sites.length>0
- sites.forEach(origin=>{
-  const card=document.createElement('div')
-  const open=document.createElement('button'),del=document.createElement('button')
-  open.textContent=new URL(origin).host
-  open.title=origin
-  open.onclick=()=>send('open',origin)
-  del.textContent='×';del.title='Remove '+origin;del.setAttribute('aria-label',del.title)
-  del.onclick=()=>send('remove',origin)
-  card.append(open,del);$('#cards').append(card)
+ sites.forEach(p=>{
+  const b=document.createElement('button'),name=document.createElement('span')
+  name.textContent=(managing?'Edit · ':'')+p.name
+  b.title=p.url
+  b.append(picture(p.icon),name)
+  b.onclick=()=>managing?edit(p):send('open',p.url)
+  $('#cards').append(b)
  })
+ const add=document.createElement('button')
+ add.id='add';add.innerHTML='<strong>＋</strong><span>Add profile</span>';add.onclick=()=>edit()
+ $('#cards').append(add)
 }
 function preview(on){
  $('.scene').classList.toggle('clean',on)

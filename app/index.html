@@ -15,9 +15,9 @@
 <form id="open"><i data-i="link-2"></i><input id="url" aria-label="Website address" placeholder="Paste a website address" autocomplete="off" spellcheck="false" required><button class="primary">Open site<i data-i="arrow-up-right"></i></button></form>
 <label><input id="remember" type="checkbox">Save this site to my library</label>
 </div>
-<div class="line"><h2>Saved sites <small id="count">0</small></h2><button id="add"><i data-i="plus"></i>Add site</button></div>
+<div class="line"><h2>Site profiles <small id="count">0</small></h2><button id="manage">Manage profiles</button></div>
 <div id="cards"></div>
-<div id="empty"><div class="emptyicon"><i data-i="bookmark"></i></div><div><h3>Your library is empty</h3><p>Add a site for quick access. Only its main address is saved.</p></div></div>
+<div id="empty">Start with a shortcut <button id="examples">Add YouTube, Blender &amp; Internet Archive</button></div>
 <div class="foot"><span><i data-i="lock-keyhole"></i>Sessions clear when you leave a site.</span><button data-page="demo">See how protection works <i data-i="arrow-right"></i></button></div>
 </section>
 <section id="demo" hidden>
@@ -38,5 +38,5 @@
 <article><i data-i="shield-check"></i><div><h3>Optional filter lists</h3><p id="liststate"></p><p>Downloading contacts easylist.to. Network rules are stored locally until removed. Use this button again to refresh them.</p></div><button id="lists">Download lists</button><button id="reset" hidden>Remove</button></article>
 <article><i data-i="monitor-play"></i><div><h3>YouTube filtering</h3><p>Known ad requests and sponsored slots are filtered. Visible skip controls are pressed when available. Some ads may still play. This app does not provide licensed DRM modules.</p></div></article>
 </div></section></main>
-<dialog><form id="save"><h2>Add site</h2><p>Only the site origin is saved, without paths or query strings.</p><input id="savedUrl" placeholder="Website address" required aria-label="Address to save" autocomplete="off"><div class="buttons"><button type="button" id="cancel">Cancel</button><button class="primary">Save site</button></div><output></output></form></dialog>
+<dialog><form id="save"><h2>Add profile</h2><p>Choose a picture and name. Only the main site address is saved.</p><div id="avatars"></div><input id="nickname" placeholder="Profile name (optional)" maxlength="36" aria-label="Profile name" autocomplete="off"><input id="savedUrl" placeholder="Website address" required aria-label="Address to save" autocomplete="off"><div class="buttons"><button type="button" id="remove">Remove</button><button type="button" id="cancel">Cancel</button><button class="primary">Save profile</button></div><output></output></form></dialog>
 <div role="status" id="toast" hidden></div></body></html>
