@@ -1,8 +1,15 @@
 const $=s=>document.querySelector(s), all=s=>document.querySelectorAll(s)
 const send=window.isle.send
+const drawer=$('#drawer')
+$('#hamburger').onclick=()=>drawer.showModal()
+$('#shut').onclick=()=>drawer.close()
+drawer.onclick=e=>{if(e.target===drawer&&e.clientX>drawer.getBoundingClientRect().right)drawer.close()}
+$('#newProfile').onclick=()=>{drawer.close();edit()}
+$('#done').onclick=()=>{managing=false;render(profiles)}
 let timer
 function toast(text){$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,5000)}
 function page(name){
+  drawer.close()
   all('section').forEach(s=>s.hidden=s.id!==name)
   all('nav button').forEach(b=>b.classList.toggle('on',b.dataset.page===name))
   if(name==='demo') preview(false)
@@ -13,45 +20,44 @@ $('#open').onsubmit=async e=>{
   const raw=$('#url').value
   if($('#remember').checked)await send('save',raw)
   if(!await send('open',raw))return toast('Enter a valid HTTPS website address.')
-  $('#url').value='';$('#remember').checked=false
+  drawer.close();$('#url').value='';$('#remember').checked=false
 }
-let managing=false,profiles=[],previous,icon
-function picture(i){
- const img=document.createElement('img')
- img.src='../assets/avatars/avatar'+i+'.png';img.alt=''
- return img
+let managing=false,profiles=[],previous
+function picture(p){
+ const tile=document.createElement('strong')
+ tile.textContent=p.name.slice(0,1).toUpperCase()
+ send('icon',p.url).then(src=>{
+   if(!src||!tile.isConnected)return
+   const img=document.createElement('img')
+   img.alt='';img.onload=()=>tile.replaceChildren(img);img.src=src
+ })
+ return tile
 }
 function edit(p){
- previous=p?.url
+ previous=p?.id
  $('#save h2').textContent=p?'Edit profile':'Add profile'
  $('#remove').hidden=!p
  $('output').textContent=''
  $('#savedUrl').value=p?.url||$('#url').value
  $('#nickname').value=p?.name||''
- const pick=i=>{icon=i;all('#avatars button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))}
- $('#avatars').replaceChildren()
- ;['Cinema','Peaks','Museum','Cat','Planet','Robot'].forEach((name,i)=>{
-  const b=document.createElement('button');b.type='button';b.title=name;b.setAttribute('aria-label',name)
-  b.append(picture(i));b.onclick=()=>pick(i);$('#avatars').append(b)
- })
- pick(p?.icon??3)
+ $('#nickname').hidden=!p
+ $('#save .primary').textContent=p?'Save changes':'Add profile'
  $('dialog').showModal()
 }
 $('#cancel').onclick=()=>$('dialog').close()
 $('#remove').onclick=async()=>{await send('remove',previous);$('dialog').close()}
 $('#save').onsubmit=async e=>{
  e.preventDefault()
- if(await send('save',{previous,url:$('#savedUrl').value,name:$('#nickname').value,icon}))$('dialog').close()
+ if(await send('save',{previous,url:$('#savedUrl').value,name:$('#nickname').value}))$('dialog').close()
  else $('output').textContent='Check that the address is valid and not already in use.'
 }
-$('#examples').onclick=async()=>{
- for(const [name,url,icon] of [['YouTube','www.youtube.com',0],['Blender','www.blender.org',1],['Internet Archive','archive.org',2]])await send('save',{name,url,icon})
-}
-$('#manage').onclick=()=>{managing=!managing;render(profiles)}
+$('#manage').onclick=()=>{page('library');managing=!managing;render(profiles)}
 function render(sites){
  profiles=sites
  if(!sites.length)managing=false
  $('#manage').hidden=!sites.length
+ $('#done').hidden=!managing
+ $('#who').textContent=managing?'Manage profiles':'Who’s watching?'
  $('#manage').textContent=managing?'Done':'Manage profiles'
  $('#cards').replaceChildren()
  $('#count').textContent=sites.length
@@ -60,8 +66,8 @@ function render(sites){
   const b=document.createElement('button'),name=document.createElement('span')
   name.textContent=(managing?'Edit · ':'')+p.name
   b.title=p.url
-  b.append(picture(p.icon),name)
-  b.onclick=()=>managing?edit(p):send('open',p.url)
+  b.append(picture(p),name)
+  b.onclick=()=>managing?edit(p):send('open',{id:p.id})
   $('#cards').append(b)
  })
  const add=document.createElement('button')

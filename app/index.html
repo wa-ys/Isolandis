@@ -1,24 +1,16 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Isolandis</title><link rel="stylesheet" href="style.css"><script src="ui.js" defer></script>
 </head><body>
-<header id="nav"><div class="wrap bar"><div class="brand"><img src="../assets/logo.svg" alt="">Isolandis</div>
-<nav><button data-page="library" class="on"><i data-i="layout-grid"></i>Library</button><button data-page="demo"><i data-i="panels-left-right"></i>Protection demo</button><button data-page="privacy"><i data-i="shield-check"></i>Privacy</button></nav>
-<button id="offline" class="primary">↓ Videos &amp; history</button></div></header>
+<header id="nav"><div class="wrap bar"><div class="brand"><button id="hamburger" aria-label="Menu">☰</button> ISOLANDIS</div>
+<button id="offline">↓ &nbsp; Downloads</button></div></header>
 <header id="tools" hidden><button id="close"><i data-i="layout-grid"></i>Library</button><button id="back" aria-label="Back"><i data-i="arrow-left"></i></button><button id="reload" aria-label="Reload"><i data-i="refresh-cw"></i></button><div id="domain"></div><span id="stats"></span><button id="toggle" title="Toggle network filtering and reload"><i data-i="shield-check"></i><span>Filtering on</span></button></header>
 <main class="wrap">
 <section id="library">
-<div class="hero"><div class="eyebrow"><i data-i="orbit"></i> PRIVATE VIEWING</div>
-<h1>Your space to watch.</h1><p>Open a site in a fresh session, separate from your browser.</p>
-<form id="open"><i data-i="link-2"></i><input id="url" aria-label="Website address" placeholder="Paste a website address" autocomplete="off" spellcheck="false" required><button class="primary">Open site<i data-i="arrow-up-right"></i></button></form>
-<label><input id="remember" type="checkbox">Save this site to my library</label>
-</div>
-<div class="line"><h2>Site profiles <small id="count">0</small></h2><button id="manage">Manage profiles</button></div>
-<div id="cards"></div>
-<div id="empty">Start with a shortcut <button id="examples">Add YouTube, Blender &amp; Internet Archive</button></div>
-<div class="foot"><span><i data-i="lock-keyhole"></i>Sessions clear when you leave a site.</span><button data-page="demo">See how protection works <i data-i="arrow-right"></i></button></div>
+<div class="picker"><h1 id="who">Who’s watching?</h1><span id="count" hidden></span>
+<div id="cards"></div><div id="empty" hidden></div><button id="done" hidden>Done</button></div>
 </section>
 <section id="demo" hidden>
 <div class="eyebrow"><i data-i="panels-left-right"></i> INTERACTIVE DEMO</div><h1>Same scene. Fewer interruptions.</h1>
@@ -38,5 +30,10 @@
 <article><i data-i="shield-check"></i><div><h3>Optional filter lists</h3><p id="liststate"></p><p>Downloading contacts easylist.to. Network rules are stored locally until removed. Use this button again to refresh them.</p></div><button id="lists">Download lists</button><button id="reset" hidden>Remove</button></article>
 <article><i data-i="monitor-play"></i><div><h3>YouTube filtering</h3><p>Known ad requests and sponsored slots are filtered. Visible skip controls are pressed when available. Some ads may still play. This app does not provide licensed DRM modules.</p></div></article>
 </div></section></main>
-<dialog><form id="save"><h2>Add profile</h2><p>Choose a picture and name. Only the main site address is saved.</p><div id="avatars"></div><input id="nickname" placeholder="Profile name (optional)" maxlength="36" aria-label="Profile name" autocomplete="off"><input id="savedUrl" placeholder="Website address" required aria-label="Address to save" autocomplete="off"><div class="buttons"><button type="button" id="remove">Remove</button><button type="button" id="cancel">Cancel</button><button class="primary">Save profile</button></div><output></output></form></dialog>
-<div role="status" id="toast" hidden></div><dialog id="shelf"></dialog><script src="shelf.js" defer></script></body></html>
+<dialog><form id="save"><h2>Add profile</h2><p>Enter a URL to save the main site and use its icon.</p><input id="savedUrl" placeholder="Website address" required aria-label="Address to save" autocomplete="off"><input id="nickname" placeholder="Profile name (optional)" maxlength="36" aria-label="Profile name" autocomplete="off"><div class="buttons"><button type="button" id="remove">Remove</button><button type="button" id="cancel">Cancel</button><button class="primary">Save profile</button></div><output></output></form></dialog>
+<div role="status" id="toast" hidden></div><dialog id="shelf"></dialog><script src="shelf.js" defer></script><dialog id="drawer"><div class="line"><h2>Menu</h2><button id="shut" aria-label="Close menu">✕</button></div><nav><button data-page="library" class="on"><i data-i="layout-grid"></i>Library</button><button data-page="demo"><i data-i="panels-left-right"></i>Protection demo</button><button data-page="privacy"><i data-i="shield-check"></i>Privacy</button></nav>
+<button id="newProfile">Add profile</button>
+<button id="manage">Manage profiles</button>
+<button id="down">Downloads</button><button id="recent">Watch history</button>
+<hr><h3>Open a website</h3><form id="open"><i data-i="link-2"></i><input id="url" aria-label="Website address" placeholder="Paste a website address" autocomplete="off" spellcheck="false" required><button class="primary">Open site<i data-i="arrow-up-right"></i></button></form>
+<label><input id="remember" type="checkbox">Save this site to my library</label></dialog></body></html>

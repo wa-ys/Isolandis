@@ -4,7 +4,7 @@
 
 <img src="../docs/android.png" width="300" alt="Isolandis Android library">
 
-Enter an HTTPS address and tap **Open site**. Saving is optional. The address field saves just the site origin. Select **Add profile** for a custom name and avatar, or add three optional examples from the empty library. Long-press a profile to edit or remove it. Tap the movable dot and choose **Home** to leave a website. Choose **Download** during playback for available sources. The dot hides in fullscreen and follows the native player controls. Open **Videos** on Home to play offline or enable local watch history. See [offline formats and storage](../README.md#take-a-video-offline). On Android TV, use the directional pad to move and OK to select. Hold OK or press Menu for options.
+Choose **Add profile**, enter a URL and save. The site icon is fetched automatically, with a letter fallback. Fresh installs start with YouTube. There is no fixed profile limit. Choose **☰** for one-time visits, history and profile management. Tap the movable dot and choose **Home** to leave a website. Choose **Downloads** during playback for available sources. The dot hides in fullscreen and follows the native player controls. Open **Downloads** on Home to play offline or enable local watch history. See [offline formats and storage](../README.md#take-a-video-offline). On Android TV, use the directional pad to move and OK to select. Hold OK or press Menu for options.
 
 Android uses System WebView and Media3. It has built-in request filtering, YouTube cosmetic rules and best-effort automatic use of visible skip buttons. It does not include the desktop filter-list manager or comparison demo. Some ads and embedded players may behave differently on your device.
 

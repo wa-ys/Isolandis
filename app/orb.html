@@ -1,1 +1,16 @@
-<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';script-src 'self'"><style>body{margin:0}button{display:block;width:48px;height:48px;border-radius:50%;border:6px solid #162935b3;background:#efffff;box-shadow:inset 0 0 0 5px #72909b;cursor:grab}button:hover{background:#74efdb}</style><button aria-label="Video menu"></button><script src="orb.js"></script>
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline';script-src 'self'">
+<style>
+*{box-sizing:border-box}body{margin:0;color:white;user-select:none}button{color:inherit;font:500 15px/1.18 system-ui;border:none;cursor:pointer;background:none}
+.glass{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:1px solid #ffffffae;background:linear-gradient(145deg,#eefeffa0,#28354470 55%,#bde1ff80);box-shadow:inset 0 2px 5px #ffffff66,inset 0 -2px 5px #18314188;cursor:grab;padding:0}
+.glass:before{content:"";display:block;width:26px;height:26px;border-radius:50%;background:linear-gradient(150deg,#fff,#c8e8ffac);box-shadow:0 0 0 4px #95a6b8a1,0 0 0 5px #ffffff8a,inset 0 2px 3px white}
+[hidden]{display:none!important}
+main{position:fixed;inset:0;background:#080b1255;display:grid;place-items:center}
+section{width:366px;height:366px;position:relative;background:linear-gradient(143deg,#707e8ed9,#252931e8 44%,#1c222bf0 69%,#4b5a68df);border-radius:43px;border:1px solid #e6f8ff77;box-shadow:0 18px 58px #0007,inset 0 2px 3px #fff3}
+section button{position:absolute;transform:translate(-50%,-50%);width:31%;height:31%;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-shadow:0 2px 4px #0008;white-space:pre-line}
+section button:hover,section button:focus-visible{background:#ffffff18}
+img{width:42px;height:42px}
+section .glass{transform:scale(.85);cursor:pointer}
+</style>
+<button class="glass" aria-label="Video menu"></button>
+<main hidden><section aria-label="Quick controls"></section></main>
+<script src="orb.js"></script>

@@ -14,19 +14,19 @@
 | macOS Apple silicon | [Mac ARM64 ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-macOS-arm64.zip) |
 | macOS Intel | [Mac x64 ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-macOS-x64.zip) |
 
-**Android** · Download the signed APK directly. It starts with an empty library. [Android guide and source](android/README.md).
+**Android** · Download the signed APK directly. A fresh install starts with a single removable YouTube profile. [Android guide and source](android/README.md).
 
 **Desktop** · The instructions below cover Windows, Linux and macOS.
 
-![Isolandis library with an empty address field and an illustrated coastal lighthouse](docs/library.png)
+![Profile picker with website icons and the Add profile button](docs/library.png)
 
 ## Take a video offline
 
 <img src="docs/quick.png" width="245" alt="Quick controls"> <img src="docs/videos.png" width="245" alt="Offline library with a downloaded video">
 
-1. Open your site and start playback. Drag the floating dot anywhere convenient. Tap it for Home, Back, Reload, Switch profile, Download, My videos and History. The dot hides during fullscreen video. On Android's native player, tap to reveal the controls. Android TV remotes can use Menu.
-2. Select **Download**, check the source and title, then select a quality if available. Keep the app open. Pause and resume are available for active transfers. Servers without validated byte ranges may restart a file. Expired links can require a fresh download.
-3. From Home choose **Videos** on Android or **Videos & history** on desktop. Sort by date, title or profile. Play a completed video offline with the built-in controls. Starting a local video ends the current site session. Delete unwanted files here to free space.
+1. Open your site and start playback. Drag the floating dot anywhere convenient. Tap it for Home, Back, Reload, Switch Profile, Downloads, Video Library and History. The dot hides during fullscreen video. On Android's native player, tap to reveal the controls. Android TV remotes can use Menu.
+2. Select **Downloads**, check the source and title, then select a quality if available. Keep the app open. Pause and resume are available for active transfers. Servers without validated byte ranges may restart a file. Expired links can require a fresh download.
+3. From Home choose **Downloads**. Search your titles or sites. Sort by date, title or profile. Play a completed video offline with the built-in controls. Starting a local video ends the current site session. Delete unwanted files here to free space.
 
 Use this for material you have permission to download. Detection supports direct HTTPS MP4 and WebM files and some unencrypted, finite HLS playlists with combined audio and video in MPEG-TS. The app reads available variants without upscaling. Some sites only provide the original file. DRM, live streams, separated audio tracks, login-dependent links, redirects and many YouTube streams are unsupported. A Play button depends on successful transfer. Your device must support the codec.
 
@@ -38,19 +38,21 @@ Downloads and history are separate from temporary website sessions. Partial down
 
 Isolandis opens one site at a time. Its default resource-saving behavior limits simultaneous transfers to two, streams files to disk and stops progress refreshes when the library closes. The desktop HLS player loads on demand. Android's native player uses a 24 MiB target for its media buffer. This is not a cap on total app memory.
 
-One packaged Windows x64 run on an empty home screen averaged 0.42% CPU and 347 MiB of private memory across Electron processes. The test sampled once per second for ten seconds after four seconds of warm-up using Electron app metrics under Playwright. This is an idle measurement. Site scripts, decoding, resolution and hardware can substantially change usage. Run `test/videos.cjs` with `BENCH=1` and `ISOLANDIS_BIN` pointing to the executable to repeat it. This test contacts MDN for a CC0 clip.
+One packaged Windows x64 run of version 1.2.0 on an empty home screen averaged 0.42% CPU and 347 MiB of private memory across Electron processes. The test sampled once per second for ten seconds after four seconds of warm-up using Electron app metrics under Playwright. This is an idle measurement. Site scripts, decoding, resolution and hardware can substantially change usage. Run `test/videos.cjs` with `BENCH=1` and `ISOLANDIS_BIN` pointing to the executable to repeat it. This test contacts MDN for a CC0 clip.
 
 ## Site profiles
 
-Start with an empty library, or select **Add YouTube, Blender & Internet Archive**. The three examples are optional. Adding them does not visit the sites. Each tile has a local picture, so the library never needs to fetch icons from your sites.
+**Add profile** only needs a website URL. There is no fixed number of profiles. Even the same site can have multiple named shortcuts. Use **☰ → Manage profiles** to rename or remove them. Each visit starts a new session, so profiles do not keep separate account logins.
 
-Use **Add profile** to pick one of six avatars, enter a name and save an HTTPS site. Choose **Manage profiles** on desktop or **Manage** on Android to edit or remove a profile. You can also long-press a tile on Android. The name, picture choice and site origin stay on the device. Profiles are shortcuts, not separate user accounts.
+On a new install, YouTube is the only starter. Existing libraries are preserved. The app fetches icons from the saved sites and may load a site’s published icon from its CDN. This can contact the site when Home opens, even before you select it. Icons are cached locally. If an icon is unavailable, a letter appears until an icon can be loaded.
 
-<img src="docs/android.png" width="260" alt="Android site profiles"> <img src="docs/edit-profile.png" width="260" alt="Choosing an avatar and editing a profile">
+The sidebar stays closed until you select **☰**. It includes one-time visits, history and profile management. On desktop it also includes Privacy and the protection demo.
+
+<img src="docs/android.png" width="260" alt="Android site profiles"> <img src="docs/edit-profile.png" width="260" alt="Saving a profile by URL">
 
 ## Why use it?
 
-A friend sends you a video link. You want to watch it without signing into your usual accounts, collecting site cookies in your browser, or chasing pop-ups across your desktop. Paste the HTTPS address into Isolandis, watch, and select **Library** when you're done.
+A friend sends you a video link. You want to watch it without signing into your usual accounts, collecting site cookies in your browser, or chasing pop-ups across your desktop. Open **☰**, paste the HTTPS address into Isolandis, watch, and select **Library** when you're done.
 
 On desktop, every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no account requirement or app analytics. Saving a site is optional. For profile shortcuts, only the origin of a website address is saved, leaving out the path, query and fragment.
 
@@ -58,12 +60,12 @@ On desktop, every visit starts in a new in-memory Electron session. Even reopeni
 
 1. Download the archive for your computer from [Releases](https://github.com/wa-ys/Isolandis/releases). Choose Windows x64, Linux x64, or macOS for Apple silicon (arm64) or Intel (x64), as available.
 2. Extract the entire archive. On Windows launch **Isolandis.exe** from the extracted folder. On Linux run `./Isolandis` in the extracted folder. On macOS open **Isolandis.app**. These preview builds lack commercial code signing and Apple notarization. If your OS blocks the package, build from source or wait for a signed release.
-3. Paste a site you trust. Leave **Save this site** unchecked for a one-time visit. Use **Library** to end the visit. In a focused website, Ctrl+W or Cmd+W also ends it.
-4. For broader network filtering, open **Privacy → Download lists**. No remote lists are fetched until you ask.
+3. Open **☰** and paste a site you trust. Leave **Save this site** unchecked for a one-time visit. Use **Library** to end the visit. In a focused website, Ctrl+W or Cmd+W also ends it.
+4. For broader network filtering, open **☰ → Privacy → Download lists**. No remote lists are fetched until you ask.
 
 ## See the difference
 
-Open **Protection demo** and switch between Off and On. Both screenshots show a **local simulation** of a pre-roll, an unwanted window and a banner. These are examples of interruptions, not measurements from a live website.
+Open **☰ → Protection demo** and switch between Off and On. Both screenshots show a **local simulation** of a pre-roll, an unwanted window and a banner. These are examples of interruptions, not measurements from a live website.
 
 | Simulated interruptions | Protection preview |
 | --- | --- |

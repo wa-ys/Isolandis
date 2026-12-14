@@ -60,7 +60,7 @@ function library(root){
           fs.writeFileSync(fd,b)
         }}finally{fs.closeSync(fd)}
         if(!n||n%188)throw Error()
-        j.done++;save()
+        j.done++;j.bytes=(j.bytes||0)+n;save()
       }
     }else{
       const out=file(j),pos=j.validator&&fs.existsSync(out)?fs.statSync(out).size:0
@@ -114,6 +114,7 @@ function library(root){
        if(!j||running.has(j.id))return false
        for(const f of fs.readdirSync(dir))if(f.startsWith(j.id))fs.unlinkSync(path.join(dir,f))
        data.jobs=data.jobs.filter(x=>x!==j);save();return true
+     case 'thumbnail':return j?.state==='Ready'&&!j.hls?pathToFileURL(file(j)).href:null
      case 'play':
        if(j?.state!=='Ready')return
        return j.hls?j.durations:pathToFileURL(file(j)).href

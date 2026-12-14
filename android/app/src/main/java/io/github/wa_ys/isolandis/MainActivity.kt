@@ -49,6 +49,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(!prefs.contains("library")){
+            val yt="https://www.youtube.com"
+            prefs.edit().putStringSet("library",setOf(yt)).putString("title:"+yt,"YouTube").apply()
+        }
         window.statusBarColor = Color.rgb(15, 15, 15)
         window.navigationBarColor = Color.BLACK
         root = FrameLayout(this).apply {
@@ -287,8 +291,7 @@ class MainActivity : Activity() {
         return true
     }
 
-    private val avatars=intArrayOf(R.drawable.avatar0,R.drawable.avatar1,R.drawable.avatar2,
-        R.drawable.avatar3,R.drawable.avatar4,R.drawable.avatar5)
+    private fun originOf(key:String)=key.substringBefore("#")
     private var managing=false
     private fun nickname(url:String)=prefs.getString("title:"+url,null) ?: URI(url).rawAuthority
     private fun editSite(previous:String?=null){
@@ -315,30 +318,6 @@ class MainActivity : Activity() {
             setOnClickListener {dialog.dismiss()}
         },dp(44),dp(44))
         row(heading,0)
-        row(caption("Choose an avatar"),17)
-        var choice=prefs.getInt("avatar:"+previous,3)
-        val picker=LinearLayout(this)
-        val titles=listOf("Cinema","Peaks","Museum","Cat","Planet","Robot")
-        fun paint(){
-            for(i in 0 until picker.childCount) picker.getChildAt(i).apply {
-                isSelected=i==choice
-                background=if(isFocused || isSelected)panel("143135","11282E",13).apply {
-                    setStroke(dp(2),if(isFocused)Color.WHITE else shade("75EFCE"))
-                } else null
-            }
-        }
-        for(i in avatars.indices){
-            picker.addView(ImageView(this).apply {
-                setImageResource(avatars[i])
-                contentDescription=titles[i]
-                setPadding(dp(5),dp(5),dp(5),dp(5))
-                isFocusable=true
-                setOnClickListener {choice=i;paint()}
-                setOnFocusChangeListener {_,_->paint()}
-            },LinearLayout.LayoutParams(0,dp(((resources.configuration.screenWidthDp-72)/6).coerceIn(44,60)),1f))
-        }
-        paint()
-        row(picker,8)
         fun input(title:String,placeholder:String,value:String,uri:Boolean)=EditText(this).apply {
             val fieldId=View.generateViewId(); id=fieldId; row(caption(title).apply {labelFor=fieldId},18)
             setSingleLine()
@@ -357,9 +336,9 @@ class MainActivity : Activity() {
             setPadding(dp(15),0,dp(15),0)
             row(this,7,dp(53))
         }
-        val name=input("Profile name","Optional",previous?.let {nickname(it)}.orEmpty(),false)
-        val site=input("Website address","https://example.com",previous.orEmpty(),true)
-        row(caption("Only the main address is saved.").apply {setTextColor(shade("92AAB9"))},8)
+        val site=input("Website URL","https://example.com",previous?.let {originOf(it)}.orEmpty(),true)
+        val name=previous?.let {input("Profile name","Optional",nickname(it),false)}
+        row(caption("The main site address and its icon are saved.").apply {setTextColor(shade("92AAB9"))},8)
         val actions=LinearLayout(this)
         if(previous!=null){
             val remove=label("Remove",15,"FFABB1").apply {
@@ -409,15 +388,19 @@ class MainActivity : Activity() {
             if(!validUrl(url)){site.error="Enter a valid HTTPS website";return@setOnClickListener}
             val origin="https://"+URI(url).rawAuthority.lowercase()
             val saved=prefs.getStringSet("library",emptySet()).orEmpty().toMutableSet()
-            if(origin!=previous && origin in saved){site.error="Already saved";return@setOnClickListener}
+
             val edit=prefs.edit()
             if(previous!=null){
                 saved.remove(previous)
                 edit.remove("title:"+previous).remove("avatar:"+previous)
             }
-            val title=name.text.toString().trim().take(36).ifBlank {URI(origin).rawAuthority}
-            edit.putStringSet("library",saved+origin).putString("title:"+origin,title)
-                .putInt("avatar:"+origin,choice).apply()
+            val key=if(origin in saved)origin+"#"+java.util.UUID.randomUUID() else origin
+            val base=name?.text?.toString()?.trim()?.take(36).orEmpty().ifBlank {URI(origin).rawAuthority.removePrefix("www.")}
+            var title=base
+            var n=2
+            val titles=saved.map {nickname(it)}.toSet()
+            while(title in titles){title=base+" "+n;n++}
+            edit.putStringSet("library",saved+key).putString("title:"+key,title).apply()
             dialog.dismiss()
             showHome()
         }
@@ -435,6 +418,7 @@ class MainActivity : Activity() {
         return title?.takeUnless {it.isBlank()||it.startsWith("https://")}?:android.net.Uri.parse(url).lastPathSegment?.takeIf {it.isNotBlank()}?:siteName()
     }
     private fun siteName():String{
+        activeProfile?.name?.takeIf {it.isNotBlank()&&!it.contains("://")}?.let {return it}
         val link=activeProfile?.urls?.firstOrNull()?:pageUrl()
         return runCatching {nickname("https://"+URI(link).rawAuthority)}.getOrNull()?:"Video"
     }
@@ -447,13 +431,9 @@ class MainActivity : Activity() {
     }
     private fun dot(parent:FrameLayout):TextView{
         val b=label("",14).apply {
+            tag="floating"
             contentDescription="Quick controls"
-            background=android.graphics.drawable.LayerDrawable(arrayOf("B5243945","C081959E","F4FFFFFF").map {
-                panel(it,it,24)
-            }.toTypedArray()).apply {
-                setLayerInset(1,dp(6),dp(6),dp(6),dp(6))
-                setLayerInset(2,dp(11),dp(11),dp(11),dp(11))
-            }
+            background=glassDot()
             elevation=dp(5).toFloat()
             remoteFocus()
             setOnClickListener {quick()}
@@ -514,24 +494,72 @@ class MainActivity : Activity() {
         remoteFocus()
         setOnClickListener {fn()}
     }
-    private fun quick(){
-        val sheet=Sheet("Quick controls")
-        val items=listOf<Pair<String,()->Unit>>(
-            "⌂\nHome" to {stopPlayer();showHome()},
-            "↶\nBack" to {onBackPressed()},
-            "⟳\nReload" to {if(player!=null){player?.seekTo(0);player?.prepare();player?.play()}else webView.reload()},
-            "◫\nSwitch profile" to {switchSite()},
-            "↓\nDownload" to {chooseVideo()},
-            "▷\nMy videos" to {library()},
-            "◷\nHistory" to {library(true)}
+    private fun glassDot():android.graphics.drawable.Drawable {
+        val rings=arrayOf(
+            panel("BBEFFFFF","582B4055",24).apply {setStroke(dp(1),shade("9CFFFFFF"))},
+            panel("58121B2F","95C3D7E9",24).apply {setStroke(dp(1),shade("86FFFFFF"))},
+            panel("FAFFFFFF","B3E1F5FF",24).apply {setStroke(dp(1),Color.WHITE)}
         )
-        for(group in items.chunked(3)){
-            val row=LinearLayout(this)
-            for((s,fn) in group)row.addView(action(s){sheet.dialog.dismiss();fn()}.apply {
-                text=android.text.SpannableString(s).apply {setSpan(android.text.style.RelativeSizeSpan(2f),0,1,33)}
-            },LinearLayout.LayoutParams(0,-1,1f).apply {setMargins(dp(3),0,dp(3),0)})
-            sheet.add(row,dp(90))
+        return android.graphics.drawable.LayerDrawable(rings).apply {
+            setLayerInset(1,dp(5),dp(5),dp(5),dp(5))
+            setLayerInset(2,dp(10),dp(10),dp(10),dp(10))
         }
+    }
+    private fun quick(){
+        val d=android.app.Dialog(this)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val side=dp(minOf(resources.configuration.screenWidthDp-38,resources.configuration.screenHeightDp-54,370).coerceAtLeast(218))
+        val pane=FrameLayout(this).apply {
+            background=android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(shade("DD53606B"),shade("E0262A32"),shade("DA1C222D"),shade("DE3A4853"))
+            ).apply {
+                cornerRadius=side*.115f
+                setStroke(dp(1),shade("79E7F8FF"))
+            }
+            clipToOutline=true
+        }
+        fun control(title:String,icon:Int,x:Float,y:Float,fn:()->Unit){
+            val cell=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER
+                isFocusable=true
+                contentDescription=title.replace("\n"," ")
+                val picture=ImageView(this@MainActivity).apply {
+                    if(icon==0)background=glassDot() else setImageResource(icon)
+                }
+                val sz=minOf(dp(41),(side*.121f).toInt())
+                addView(picture,sz,sz)
+                addView(label(title,if(side<dp(290))11 else 13).apply {
+                    setPadding(0,dp(5),0,0)
+                    setShadowLayer(4f,0f,1f,Color.BLACK)
+                })
+                setOnFocusChangeListener {v,on->v.background=if(on)panel("557DEBDD","215095AA",18) else null}
+                setOnClickListener {d.dismiss();fn()}
+            }
+            pane.addView(cell,FrameLayout.LayoutParams((side*.32f).toInt(),(side*.32f).toInt()).apply {
+                leftMargin=((x-.16f)*side).toInt()
+                topMargin=((y-.16f)*side).toInt()
+            })
+        }
+        control("Switch\nProfile",R.drawable.quick_switcher,.5f,.18f){switchSite()}
+        control("Reload",R.drawable.quick_reload,.19f,.376f){if(player!=null){player?.seekTo(0);player?.prepare();player?.play()}else webView.reload()}
+        control("Video\nLibrary",R.drawable.quick_library,.81f,.39f){library()}
+        control("History",R.drawable.quick_history,.5f,.51f){library(true)}
+        control("Downloads",R.drawable.quick_download,.19f,.703f){chooseVideo()}
+        control("Back",R.drawable.quick_back,.81f,.703f){onBackPressed()}
+        control("Home",0,.5f,.835f){stopPlayer();showHome()}
+        d.setContentView(pane)
+        val floating=if(player!=null)overlay?.findViewWithTag<View>("floating") else if(::homeButton.isInitialized)homeButton else null
+        floating?.alpha=0f
+        d.setOnDismissListener {floating?.alpha=1f}
+        d.setCanceledOnTouchOutside(true)
+        d.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(.40f)
+            setLayout(side,side)
+        }
+        d.show()
     }
     private fun launchPage(u:String){
         stopPlayer();showHome()
@@ -539,7 +567,7 @@ class MainActivity : Activity() {
     }
     private fun switchSite(){
         val s=Sheet("Switch profile")
-        prefs.getStringSet("library",emptySet()).orEmpty().sorted().forEach {url->s.option(nickname(url)){launchPage(url)}}
+        prefs.getStringSet("library",emptySet()).orEmpty().sorted().forEach {url->s.option(nickname(url)){stopPlayer();showHome();openProfile(SiteProfile(nickname(url),mutableListOf(originOf(url))),0)}}
         s.option("Manage on Home"){stopPlayer();showHome()}
     }
     private fun chooseVideo(){
@@ -578,7 +606,194 @@ class MainActivity : Activity() {
             load()
         }
     }
+    private val thumbs=java.util.concurrent.Executors.newSingleThreadExecutor()
+    private fun preview(file:java.io.File,view:ImageView){
+        val path=java.io.File(cacheDir,file.name+".jpg")
+        thumbs.execute {
+            if(isDestroyed)return@execute
+            val image=runCatching {
+                if(path.exists())android.graphics.BitmapFactory.decodeFile(path.path)
+                else {
+                    val reader=android.media.MediaMetadataRetriever()
+                    try{
+                        reader.setDataSource(file.path)
+                        val frame=if(android.os.Build.VERSION.SDK_INT>=27)
+                            reader.getScaledFrameAtTime(1000000,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,320,180)
+                        else reader.frameAtTime
+                        frame?.let {
+                            val small=android.graphics.Bitmap.createScaledBitmap(it,320,180,true)
+                            path.outputStream().use {out->small.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,out)}
+                            small
+                        }
+                    }finally{reader.release()}
+                }
+            }.getOrNull()
+            if(image!=null)view.post {if(view.isAttachedToWindow)view.setImageBitmap(image)}
+        }
+    }
+    private fun downloads(){
+        val d=android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar)
+        val page=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            setOnApplyWindowInsetsListener {v,i->
+                v.setPadding(i.systemWindowInsetLeft,i.systemWindowInsetTop,i.systemWindowInsetRight,i.systemWindowInsetBottom)
+                i
+            }
+        }
+        fun textView(s:String,size:Int,tint:String="FFFFFF")=label(s,size,tint).apply {
+            gravity=Gravity.START or Gravity.CENTER_VERTICAL
+            setSingleLine()
+            ellipsize=android.text.TextUtils.TruncateAt.END
+        }
+        fun icon(res:Int,name:String,tint:String="FFFFFF",fn:()->Unit)=ImageView(this).apply {
+            contentDescription=name;setImageResource(res);setColorFilter(shade(tint))
+            setPadding(dp(12),dp(12),dp(12),dp(12))
+            remoteFocus();setOnClickListener {fn()}
+        }
+        fun weight()=LinearLayout.LayoutParams(0,-1,1f)
+        fun header()=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),0,dp(5),0)}
+        val top=header()
+        val title=textView("Downloads",23).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD}
+        top.addView(title,weight())
+        val search=EditText(this).apply {
+            setSingleLine();hint="Search downloads";setHintTextColor(shade("959595"));setTextColor(Color.WHITE)
+            visibility=View.GONE
+        }
+        top.addView(search,weight())
+        top.addView(icon(R.drawable.quick_search,"Search"){
+            if(search.visibility==View.GONE){
+                title.visibility=View.GONE;search.visibility=View.VISIBLE;search.requestFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(search,1)
+            }else{search.setText("");search.visibility=View.GONE;title.visibility=View.VISIBLE}
+        },dp(48),dp(48))
+        top.addView(icon(R.drawable.quick_close,"Close"){d.dismiss()},dp(48),dp(48))
+        page.addView(top,-1,dp(62))
+        val tools=header()
+        val sort=textView("",14,"D6D6D6").apply {remoteFocus()}
+        tools.addView(sort,weight())
+        var editing=false
+        val edit=label("Edit",14).apply {remoteFocus()}
+        tools.addView(edit,dp(62),-1)
+        page.addView(tools,-1,dp(46))
+        val content=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(13),0,dp(10),dp(18))}
+        val scroll=ScrollView(this).apply {addView(content)}
+        page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=LinearLayout(this).apply {setBackgroundColor(shade("141414"))}
+        fun tab(name:String,res:Int,on:Boolean=false,fn:()->Unit){
+            val tint=if(on)"FFFFFF" else "A8A8A8"
+            val b=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
+                addView(ImageView(this@MainActivity).apply {setImageResource(res);setColorFilter(shade(tint))},dp(23),dp(23))
+                addView(label(name,11,tint).apply {setPadding(0,dp(4),0,0)})
+                remoteFocus();setOnClickListener {fn()}
+            }
+            footer.addView(b,weight())
+        }
+        tab("Home",R.drawable.quick_home){d.dismiss();stopPlayer();showHome()}
+        tab("History",R.drawable.quick_history){d.dismiss();library(true)}
+        tab("Downloads",R.drawable.quick_download,true){scroll.smoothScrollTo(0,0)}
+        page.addView(footer,-1,dp(67))
+        d.setContentView(page)
+        d.window?.apply {statusBarColor=Color.BLACK;navigationBarColor=Color.BLACK}
+        d.show()
+        val active=mutableListOf<Pair<org.json.JSONObject,TextView>>()
+        lateinit var tick:Runnable
+        fun render(){
+            active.clear()
+            edit.text=if(editing)"Done" else "Edit"
+            sort.text="Sort by "+sortKey+"   ▾"
+            content.removeAllViews()
+            val q=search.text.toString().trim()
+            val list=vault.rows(false).filter {it.getString("title").contains(q,true)||it.getString("profile").contains(q,true)}
+                .sortedWith(if(sortKey=="date")compareByDescending {it.getLong("date")} else compareBy {it.getString(sortKey).lowercase()})
+            var previous=""
+            val format=java.text.SimpleDateFormat("MMM d, yyyy",java.util.Locale.getDefault())
+            for(j in list){
+                val site=j.getString("profile")
+                if(site!=previous){
+                    previous=site
+                    val group=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL}
+                    group.addView(label(site.take(1).uppercase(),13).apply {background=panel("247BCC","05468E",4)},dp(24),dp(24))
+                    group.addView(textView("  "+site,16).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD},weight())
+                    content.addView(group,-1,dp(49))
+                }
+                val row=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;remoteFocus()}
+                val ready=vault.status(j)=="Ready"
+                val busy=vault.active(j)
+                val f=vault.file(j)
+                val poster=ImageView(this).apply {
+                    background=panel("21262B","101319",5);clipToOutline=true
+                    scaleType=ImageView.ScaleType.CENTER_CROP
+                    setImageResource(R.drawable.quick_library)
+                }
+                val width=minOf(dp(155),resources.displayMetrics.widthPixels/3)
+                row.addView(poster,width,width*9/16)
+                if(ready)preview(f,poster)
+                val words=LinearLayout(this).apply {
+                    orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL
+                    setPadding(dp(10),0,0,0)
+                }
+                words.addView(textView(j.getString("title").replace(Regex("(?i)[.](mp4|webm|m4v)$"),"").replaceFirstChar {it.uppercase()},14).apply {setSingleLine(false);maxLines=2})
+                val meta=textView(if(ready)android.text.format.Formatter.formatShortFileSize(this,f.length())+"  ·  "+j.getString("label") else vault.status(j),11,"B7B7B7")
+                words.addView(meta)
+                words.addView(textView(format.format(java.util.Date(j.getLong("date"))),11,"999999"))
+                if(busy)active.add(j to meta)
+                row.addView(words,weight())
+                fun activate(){
+                    when{
+                        editing&&!busy->{
+                            val confirm=Sheet("Delete video?")
+                            confirm.note(j.getString("title"))
+                            confirm.option("Delete from device"){vault.remove(j);java.io.File(cacheDir,f.name+".jpg").delete();render()}
+                        }
+                        busy->vault.pause(j)
+                        ready->{d.dismiss();stopPlayer();showHome();play(android.net.Uri.fromFile(f).toString())}
+                        else->{vault.start(j);render();page.removeCallbacks(tick);page.postDelayed(tick,800)}
+                    }
+                }
+                val image=when{editing&&!busy->R.drawable.quick_close;busy->R.drawable.quick_pause;ready->R.drawable.quick_ready;else->R.drawable.quick_download}
+                val desc=when{editing&&!busy->"Delete";busy->"Pause";ready->"Play";else->"Resume"}
+                row.addView(icon(image,desc,if(editing&&!busy)"FF5454" else "3694FF"){activate()},dp(46),dp(46))
+                row.setOnClickListener {activate()}
+                content.addView(row,-1,maxOf(dp(86),width*9/16+dp(12)))
+            }
+            if(list.isEmpty())content.addView(label(if(q.isEmpty())"Your downloaded videos will appear here." else "No matching videos",15,"BEBEBE"),-1,dp(140))
+            val more=label("Find something to download",14).apply {
+                background=panel("303030","292929",4)
+                setPadding(dp(15),0,dp(15),0)
+                remoteFocus();setOnClickListener {d.dismiss();if(activeProfile==null&&player==null)showHome()}
+            }
+            content.addView(more,LinearLayout.LayoutParams(-2,dp(46)).apply {gravity=Gravity.CENTER_HORIZONTAL;topMargin=dp(35)})
+        }
+        tick=object:Runnable{
+            override fun run(){
+                if(!d.isShowing)return
+                for((j,meta) in active){
+                    if(!vault.active(j)){render();break}
+                    meta.text=vault.status(j)
+                }
+                if(active.isNotEmpty())page.postDelayed(this,1000)
+            }
+        }
+        fun update(){
+            render();page.removeCallbacks(tick)
+            if(active.isNotEmpty())page.postDelayed(tick,800)
+        }
+        sort.setOnClickListener {
+            val sheet=Sheet("Sort downloads")
+            for(k in listOf("date","profile","title"))sheet.option(k.replaceFirstChar {it.uppercase()}){sortKey=k;update()}
+        }
+        edit.setOnClickListener {editing=!editing;update()}
+        search.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(t:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(t:CharSequence?,start:Int,before:Int,count:Int){}
+            override fun afterTextChanged(t:android.text.Editable?){update()}
+        })
+        update()
+    }
     private fun library(history:Boolean=false){
+        if(!history){downloads();return}
         val s=Sheet(if(history)"Watch history" else "My videos")
         val rows=vault.rows(history).sortedWith(if(sortKey=="date")compareByDescending {it.getLong("date")} else compareBy {it.getString(sortKey).lowercase()})
         fun refresh(){s.dialog.dismiss();library(history)}
@@ -644,31 +859,30 @@ class MainActivity : Activity() {
         },700)
     }
 
-    private fun showHome() {
-        sources.clear();lastHistory=""
-        closePage()
-        root.removeAllViews()
-        val scroll=ScrollView(this).apply {isFillViewport=true;setBackgroundColor(shade("09131C"))}
+    private fun sidebar(){
+        val d=android.app.Dialog(this)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val col=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            val side=if(television) dp(54) else dp(21)
-            setPadding(side,dp(22),side,dp(30))
+            setBackgroundColor(shade("181818"))
+            setPadding(dp(18),dp(22),dp(18),dp(24))
         }
-        val head=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
-        head.addView(ImageView(this).apply {setImageResource(R.drawable.brand)},dp(38),dp(38))
-        head.addView(label("  Isolandis",22))
-        head.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
-        head.addView(action("↓  Videos"){library()},dp(102),dp(46))
+        val head=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL}
+        head.addView(label("Menu",23).apply {gravity=Gravity.START},LinearLayout.LayoutParams(0,-2,1f))
+        head.addView(label("×",26).apply {remoteFocus();contentDescription="Close";setOnClickListener {d.dismiss()}},dp(48),dp(48))
         col.addView(head)
-        val art=ImageView(this).apply {
-            setImageResource(R.drawable.coast)
-            scaleType=ImageView.ScaleType.CENTER_CROP
-            background=panel("142533","142533",19)
-            clipToOutline=true
+        fun entry(name:String,fn:()->Unit){
+            col.addView(label(name,16).apply {
+                gravity=Gravity.CENTER_VERTICAL
+                remoteFocus();setOnClickListener {d.dismiss();fn()}
+            },-1,dp(54))
         }
-        col.addView(art,LinearLayout.LayoutParams(-1,dp(if(television) 86 else 108)).apply {setMargins(0,dp(15),0,dp(14))})
-        col.addView(label("Your space to watch.",26).apply { gravity=Gravity.START })
-        col.addView(label("Enter an HTTPS address to start a new visit.",14,"B1C4D0").apply {gravity=Gravity.START;setPadding(0,dp(4),0,dp(12))})
+        entry("Add profile"){editSite()}
+        if(prefs.getStringSet("library",emptySet()).orEmpty().isNotEmpty())
+            entry(if(managing)"Done" else "Manage profiles"){managing=!managing;showHome()}
+        entry("Downloads"){downloads()}
+        entry("Watch history"){library(true)}
+        col.addView(label("Open a website",14,"BBBBBB").apply {gravity=Gravity.CENTER_VERTICAL},-1,dp(48))
         val field=EditText(this).apply {
             setSingleLine()
             hint="Website address"
@@ -677,18 +891,18 @@ class MainActivity : Activity() {
             textSize=16f
             inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
-            background=panel("12232F","0F202C",13)
+            background=panel("282828","242424",7)
             setPadding(dp(15),0,dp(15),0)
             remoteFocus()
         }
         col.addView(field,-1,dp(54))
         val remember=CheckBox(this).apply { text="Save site address";setTextColor(shade("C7D9E3"));remoteFocus() }
         col.addView(remember,-1,dp(48))
-        val go=label("Open site  ↗",17,"092E2D").apply{
-            background=panel("85F7DD","57D7C7",14)
+        val go=label("Open site  ↗",17,"111111").apply{
+            background=panel("FFFFFF","EAEAEA",7)
             isFocusable=true
             setOnFocusChangeListener { _,focused ->
-                background=panel("85F7DD","57D7C7",14).apply { if(focused)setStroke(dp(4),Color.WHITE) }
+                background=panel("FFFFFF","EAEAEA",7).apply { if(focused)setStroke(dp(4),Color.WHITE) }
             }
             setOnClickListener {
                 val raw=field.text.toString().trim()
@@ -700,27 +914,61 @@ class MainActivity : Activity() {
                     prefs.edit().putStringSet("library",prefs.getStringSet("library",emptySet()).orEmpty()+origin).apply()
                 }
                 (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(field.windowToken,0)
-                openProfile(SiteProfile(uri.host,mutableListOf(link)),0)
+                d.dismiss();openProfile(SiteProfile(uri.host,mutableListOf(link)),0)
             }
         }
         col.addView(go,-1,dp(52))
         field.setOnEditorActionListener { _,action,_ ->
             if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO){go.performClick();true}else false
         }
+        d.setContentView(ScrollView(this).apply {setBackgroundColor(shade("181818"));addView(col)})
+        d.setCanceledOnTouchOutside(true)
+        d.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.START)
+            setLayout(minOf(dp(350),resources.displayMetrics.widthPixels*9/10),-1)
+            setDimAmount(.6f)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        d.show()
+    }
+
+    private fun showHome() {
+        sources.clear();lastHistory=""
+        closePage()
+        root.removeAllViews()
         val saved=prefs.getStringSet("library",emptySet()).orEmpty().sortedBy{nickname(it).lowercase()}
         if(saved.isEmpty())managing=false
-        val titleRow=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL}
-        titleRow.addView(label("Site profiles",19).apply {gravity=Gravity.START},LinearLayout.LayoutParams(0,-2,1f))
-        if(saved.isNotEmpty()) titleRow.addView(label(if(managing)"Done" else "Manage",14,"77EED7").apply {
+        val screen=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
+        val head=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL;setPadding(dp(4),0,dp(9),0) }
+        head.addView(label("☰",25).apply {contentDescription="Menu";remoteFocus();setOnClickListener {sidebar()}},dp(50),dp(50))
+        head.addView(label("ISOLANDIS",22,"F22434").apply {
+            typeface=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD)
+            letterSpacing=.035f;gravity=Gravity.CENTER_VERTICAL
+        },LinearLayout.LayoutParams(0,-1,1f))
+        head.addView(label(if(managing)"Done" else "↓  Downloads",14).apply {
             remoteFocus()
-            setOnClickListener {managing=!managing;showHome()}
-        },dp(82),dp(45))
-        col.addView(titleRow,-1,dp(56))
-        val columns=if(television)6 else (resources.configuration.screenWidthDp/114).coerceIn(3,6)
-        val size=if(television)dp(82) else dp(70)
+            setOnClickListener {if(managing){managing=false;showHome()}else downloads()}
+        },dp(109),dp(50))
+        screen.addView(head,-1,dp(62))
+        val scroll=ScrollView(this).apply {isFillViewport=true}
+        val col=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER
+            val side=if(television)dp(56) else dp(28)
+            setPadding(side,dp(20),side,dp(58))
+        }
+        col.addView(label(if(managing)"Manage profiles" else "Who’s watching?",if(television)34 else 27).apply {
+            setPadding(0,0,0,dp(26))
+        })
+        val columns=minOf(saved.size+1,(resources.configuration.screenWidthDp/155).coerceIn(2,6))
+        val size=dp(if(television)106 else if(resources.configuration.screenWidthDp<350)96 else 110)
         (saved+"").chunked(columns).forEach { group->
-            val row=LinearLayout(this)
-            repeat(columns){i->
+            val row=LinearLayout(this).apply {gravity=Gravity.CENTER_HORIZONTAL}
+            repeat(group.size){i->
                 val url=group.getOrNull(i)
                 val tile=LinearLayout(this).apply{
                     orientation=LinearLayout.VERTICAL
@@ -728,44 +976,43 @@ class MainActivity : Activity() {
                     if(url!=null){
                         remoteFocus()
                         if(url.isEmpty()){
-                            addView(label("+",32,"77EED7").apply{background=panel("183744","102735",16)},size,size)
+                            addView(label("+",46,"E4E4E4").apply{background=panel("232323","161616",10)},size,size)
                             setOnClickListener {editSite()}
                         }else{
-                            addView(ImageView(this@MainActivity).apply{
-                                setImageResource(avatars[prefs.getInt("avatar:"+url,3)])
-                            },size,size)
-                            setOnClickListener {if(managing)editSite(url) else openProfile(SiteProfile(nickname(url),mutableListOf(url)),0)}
+                            val tileIcon=FrameLayout(this@MainActivity).apply {
+                                background=panel("FFFFFF","E7E7E7",10)
+                                clipToOutline=true
+                            }
+                            val letter=label(nickname(url).take(1).uppercase(),27,"183744")
+                            tileIcon.addView(letter,-1,-1)
+                            val img=object:ImageView(this@MainActivity){
+                                override fun setImageBitmap(bm:android.graphics.Bitmap?){
+                                    super.setImageBitmap(bm)
+                                    if(bm!=null)letter.visibility=View.GONE
+                                }
+                            }
+                            tileIcon.addView(img,FrameLayout.LayoutParams(size*2/3,size*2/3,Gravity.CENTER))
+                            SiteIcons.load(img,originOf(url))
+                            addView(tileIcon,size,size)
+                            setOnClickListener {if(managing)editSite(url) else openProfile(SiteProfile(nickname(url),mutableListOf(originOf(url))),0)}
                             setOnLongClickListener {editSite(url);true}
                         }
                         val text=if(url.isEmpty())"Add profile" else (if(managing)"Edit · " else "")+nickname(url)
-                        addView(label(text,if(television)15 else 12).apply{
+                        addView(label(text,if(television)16 else 14).apply{
                             setPadding(dp(1),dp(6),dp(1),0)
                             maxLines=1
                             ellipsize=android.text.TextUtils.TruncateAt.END
                         })
                     }
                 }
-                row.addView(tile,LinearLayout.LayoutParams(0,size+dp(42),1f))
+                row.addView(tile,LinearLayout.LayoutParams(minOf(size+dp(40),(resources.displayMetrics.widthPixels-col.paddingLeft*2)/columns),size+dp(60)))
             }
             col.addView(row)
         }
-        if(saved.isEmpty()){
-            col.addView(label("Add YouTube, Blender & Internet Archive",13,"77EED7").apply{
-                remoteFocus()
-                setOnClickListener {
-                    val edit=prefs.edit()
-                    val examples=listOf("www.youtube.com" to "YouTube","www.blender.org" to "Blender","archive.org" to "Internet Archive")
-                    examples.forEachIndexed { i,(address,title)->
-                        edit.putString("title:https://"+address,title).putInt("avatar:https://"+address,i)
-                    }
-                    edit.putStringSet("library",examples.map{"https://"+it.first}.toSet()).apply()
-                    showHome()
-                }
-            },-1,dp(48))
-        }
         scroll.addView(col)
-        root.addView(scroll)
-        if(television)field.requestFocusFromTouch()
+        screen.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(screen)
+        if(television)(col.getChildAt(1) as? LinearLayout)?.getChildAt(0)?.requestFocus()
     }
 
     private var player:androidx.media3.exoplayer.ExoPlayer?=null
@@ -934,6 +1181,13 @@ class MainActivity : Activity() {
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedIcon(view:WebView,icon:android.graphics.Bitmap){
+                val u=view.url?:return
+                if(view!==webView||!validUrl(u))return
+                val origin="https://"+URI(u).rawAuthority.lowercase()
+                if(prefs.getStringSet("library",emptySet()).orEmpty().any {originOf(it)==origin})
+                    SiteIcons.remember(this@MainActivity,origin,icon)
+            }
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                 if (view == null || customView != null || activeProfile == null) { callback?.onCustomViewHidden(); return }
                 pointer?.visibility=View.INVISIBLE
@@ -1012,6 +1266,7 @@ class MainActivity : Activity() {
         stopPlayer()
 
         closePage()
+        thumbs.shutdownNow()
         super.onDestroy()
     }
 }

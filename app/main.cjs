@@ -6,19 +6,22 @@ app.setName('Isolandis')
 const file=name=>path.join(app.getPath('userData'),name)
 const read=(name,fallback)=>{try{return fs.readFileSync(file(name),'utf8')}catch{return fallback}}
 let win,guest,engine,sites=[],counter,first,current,problem='',enabled=true,expanded=false
+const iconFor=require('./icons.cjs')
+let currentProfile
 function profile(obj){
   const u=address(typeof obj==='string'?obj:obj.url)
-  const icon=Number.isInteger(obj.icon)&&obj.icon>=0&&obj.icon<6?obj.icon:3
-  return {url:u.origin,name:String(obj.name||'').trim().slice(0,36)||u.host,icon}
+  const id=obj.id||randomUUID()
+  return {url:u.origin,name:String(obj.name||'').trim().slice(0,36)||u.host.replace(/^www\./,''),id}
 }
 function report(){
   if(!win||win.isDestroyed())return
   win.webContents.send('state',{sites,active:!!guest,current,counter,problem,enabled,expanded,extended:fs.existsSync(file('lists.txt'))})
 }
-let media,orb,pos,covered=false
+let media,orb,pos,covered=false,menuOpen=false
 function place(){
  if(!orb)return
  const [w,h]=win.getContentSize()
+ if(menuOpen){orb.setBounds({x:0,y:0,width:w,height:h});return}
  pos??={x:w-72,y:h-78}
  pos.x=Math.round(Math.max(0,Math.min(w-48,pos.x)))
  pos.y=Math.round(Math.max(expanded?0:74,Math.min(h-48,pos.y)))
@@ -35,7 +38,7 @@ function entry(){
  const u=address(current),base=address(first)
  u.hash=''
  for(const key of [...u.searchParams.keys()])if(!['v','id','episode','ep','season'].includes(key))u.searchParams.delete(key)
- return {url:u.href,profile:sites.find(s=>s.url===base.origin)?.name||base.hostname,title:((guest.webContents.getTitle()||'').replace(/^https?:.*$/,'')||u.pathname.split('/').pop()||u.hostname).slice(0,140),date:Date.now()}
+ return {url:u.href,profile:currentProfile?.name||sites.find(s=>s.url===base.origin)?.name||base.hostname,title:((guest.webContents.getTitle()||'').replace(/^https?:.*$/,'')||u.pathname.split('/').pop()||u.hostname).slice(0,140),date:Date.now()}
 }
 function found(url,label='Original',hls=false){
  try{
@@ -54,7 +57,7 @@ function closeSite(){
   if(!guest)return
   const view=guest,s=view.webContents.session
   if(orb){win.contentView.removeChildView(orb);orb.webContents.close();orb=null}
-  covered=false;media.sources.clear()
+  covered=false;menuOpen=false;media.sources.clear()
   s.webRequest.onCompleted(null)
   guest=null
   win.contentView.removeChildView(view)
@@ -67,7 +70,8 @@ function closeSite(){
   report()
 }
 function openSite(raw){
-  const url=address(raw).href
+  currentProfile=typeof raw==='object'?sites.find(p=>p.id===raw.id):null
+  const url=address(currentProfile?.url||raw).href
   engine??=makeEngine(read('lists.txt',''))
   closeSite()
   counter={popup:0,request:0,redirect:0}
@@ -84,6 +88,14 @@ function openSite(raw){
   }})
   guest=view
   const wc=view.webContents
+  let learned=false
+  wc.on('page-favicon-updated',(_,urls)=>{
+    if(learned||view!==guest||!urls.length)return
+    const origin=address(url).origin
+    if(!sites.some(p=>p.url===origin))return
+    const src=urls.find(x=>x.startsWith('https:'))
+    if(src){learned=true;void iconFor(app.getPath('userData'),origin,src)}
+  })
   ses.webRequest.onCompleted(req=>{
     if(guest!==view||req.statusCode>=400)return
     const type=Object.entries(req.responseHeaders||{}).find(([k])=>k.toLowerCase()==='content-type')?.[1]?.[0]||''
@@ -142,7 +154,13 @@ async function update(){
 ipcMain.handle('control',async(e,action,value)=>{
   if(orb&&e.sender===orb.webContents){
     if(action==='move'){pos.x+=value.x;pos.y+=value.y;place()}
-    if(action==='menu'){cover(true);win.webContents.send('menu')}
+    if(action==='menu'){
+      menuOpen=value.open
+      place()
+      if(menuOpen)orb.webContents.focus()
+      else if(value.action){cover(true);win.webContents.send('menu',value.action)}
+      else guest?.webContents.focus()
+    }
     return
   }
   if(!win||e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)return
@@ -163,14 +181,19 @@ ipcMain.handle('control',async(e,action,value)=>{
     switch(action){
       case 'open':openSite(value);break
       case 'save':{
-        const p=profile(value),old=sites.find(s=>s.url===(value.previous||p.url))
-        if(typeof value==='string'&&old)break
-        if(value.previous && value.previous!==p.url && sites.some(s=>s.url===p.url))return false
-        if(old)sites[sites.indexOf(old)]=p
-        else sites.push(p)
+        const p=profile(value),old=sites.find(s=>s.id===value.previous)
+        if(typeof value==='string'&&sites.some(s=>s.url===p.url))break
+        if(old)sites[sites.indexOf(old)]={...p,id:old.id}
+        else {
+          const base=p.name
+          let n=2
+          while(sites.some(s=>s.name===p.name))p.name=base+' '+n++
+          sites.push(p)
+        }
         fs.writeFileSync(file('library.json'),JSON.stringify(sites));break
       }
-      case 'remove':sites=sites.filter(s=>s.url!==value);fs.writeFileSync(file('library.json'),JSON.stringify(sites));break
+      case 'icon':return sites.some(s=>s.url===value)?await iconFor(app.getPath('userData'),value):''
+      case 'remove':sites=sites.filter(s=>s.id!==value);fs.writeFileSync(file('library.json'),JSON.stringify(sites));break
       case 'close':closeSite();break
       case 'reload':guest?.webContents.reload();break
       case 'back':guest?.webContents.navigationHistory.goBack();break
@@ -198,6 +221,7 @@ function create(){
   win.loadFile(path.join(__dirname,'index.html'))
 }
 app.whenReady().then(()=>{
+  if(!fs.existsSync(file('library.json')))fs.writeFileSync(file('library.json'),JSON.stringify([profile({name:'YouTube',url:'https://www.youtube.com'})]))
   try{sites=JSON.parse(read('library.json','[]')).map(profile)}catch{sites=[]}
   media=require("./media.cjs").library(app.getPath("userData"))
   create()
