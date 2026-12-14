@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Isolandis</title><link rel="stylesheet" href="style.css"><script src="ui.js" defer></script>
+</head><body>
+<header id="nav"><div class="wrap bar"><div class="brand"><img src="../assets/logo.svg" alt="">Isolandis</div>
+<nav><button data-page="library" class="on"><i data-i="layout-grid"></i>Library</button><button data-page="demo"><i data-i="panels-left-right"></i>Protection demo</button><button data-page="privacy"><i data-i="shield-check"></i>Privacy</button></nav>
+<div class="status"><span></span>Local only</div></div></header>
+<header id="tools" hidden><button id="close"><i data-i="layout-grid"></i>Library</button><button id="back" aria-label="Back"><i data-i="arrow-left"></i></button><button id="reload" aria-label="Reload"><i data-i="refresh-cw"></i></button><div id="domain"></div><span id="stats"></span><button id="toggle" title="Toggle network filtering and reload"><i data-i="shield-check"></i><span>Filtering on</span></button></header>
+<main class="wrap">
+<section id="library">
+<div class="hero"><div class="eyebrow"><i data-i="orbit"></i> PRIVATE VIEWING</div>
+<h1>Your space to watch.</h1><p>Open a site in a fresh session, separate from your browser.</p>
+<form id="open"><i data-i="link-2"></i><input id="url" aria-label="Website address" placeholder="Paste a website address" autocomplete="off" spellcheck="false" required><button class="primary">Open site<i data-i="arrow-up-right"></i></button></form>
+<label><input id="remember" type="checkbox">Save this site to my library</label>
+</div>
+<div class="line"><h2>Saved sites <small id="count">0</small></h2><button id="add"><i data-i="plus"></i>Add site</button></div>
+<div id="cards"></div>
+<div id="empty"><div class="emptyicon"><i data-i="bookmark"></i></div><div><h3>Your library is empty</h3><p>Add a site for quick access. Only its main address is saved.</p></div></div>
+<div class="foot"><span><i data-i="lock-keyhole"></i>Sessions clear when you leave a site.</span><button data-page="demo">See how protection works <i data-i="arrow-right"></i></button></div>
+</section>
+<section id="demo" hidden>
+<div class="eyebrow"><i data-i="panels-left-right"></i> INTERACTIVE DEMO</div><h1>Same scene. Fewer interruptions.</h1>
+<p>Switch protection on and off to compare. This demonstration runs locally with simulated ads.</p>
+<div class="compare"><div class="scene"><div class="film">01 &nbsp; / &nbsp; THE LIGHTHOUSE</div>
+<div class="fake" id="ad"><small>SPONSORED</small><strong>Unlock the offer</strong><span>Ad · 0:28</span></div>
+<div class="fake" id="pop"><i data-i="copy"></i><div><strong>New window</strong><p>Claim your reward!</p></div></div>
+<div class="fake" id="banner">Limited time only &nbsp; →</div><div class="player"><i data-i="play"></i><div></div>1:08 &nbsp; / &nbsp; 3:45<i data-i="maximize"></i></div></div>
+<aside><h3>Protection preview</h3><div id="choices"><button id="off">Off</button><button id="on">On</button></div>
+<div id="results"></div><button class="primary" data-page="library">Open your own site<i data-i="arrow-right"></i></button></aside></div>
+</section>
+<section id="privacy" hidden><div class="eyebrow"><i data-i="shield-check"></i> PRIVACY</div><h1>What stays on this device?</h1>
+<p>Isolandis separates sessions. Sites still see your IP address and anything you share with them.</p>
+<div class="settings">
+<article><i data-i="layers"></i><div><h3>Fresh sessions</h3><p>Each visit starts with separate in-memory cookies and storage. Return to Library to end the session. Saved site addresses remain until removed.</p></div></article>
+<article><i data-i="lock-keyhole"></i><div><h3>Restricted site permissions</h3><p>Pop-ups, downloads, cross-site redirects, camera, microphone and location requests are denied. Some sign-ins and players may need these features.</p></div></article>
+<article><i data-i="shield-check"></i><div><h3>Optional filter lists</h3><p id="liststate"></p><p>Downloading contacts easylist.to. Network rules are stored locally until removed. Use this button again to refresh them.</p></div><button id="lists">Download lists</button><button id="reset" hidden>Remove</button></article>
+<article><i data-i="monitor-play"></i><div><h3>YouTube filtering</h3><p>Known ad requests and sponsored slots are filtered. Visible skip controls are pressed when available. Some ads may still play. This app does not provide licensed DRM modules.</p></div></article>
+</div></section></main>
+<dialog><form id="save"><h2>Add site</h2><p>Only the site origin is saved, without paths or query strings.</p><input id="savedUrl" placeholder="Website address" required aria-label="Address to save" autocomplete="off"><div class="buttons"><button type="button" id="cancel">Cancel</button><button class="primary">Save site</button></div><output></output></form></dialog>
+<div role="status" id="toast" hidden></div></body></html>

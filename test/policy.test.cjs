@@ -1,0 +1,19 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {decide,makeEngine,address,sameSite}=require('../app/policy.cjs')
+const engine=makeEngine(),first='https://media.example.org'
+test('HTTPS only',()=>{
+ for(const text of ['javascript:alert(1)','file:///etc/passwd','http://evil.com','https://x@y.com','https://user:password@example.com','data:text/html,test'])assert.throws(()=>address(text))
+ assert.equal(address('example.org').href,'https://example.org/')
+})
+test('site boundary includes private suffixes',()=>{
+ assert(sameSite(first,'https://www.example.org'))
+ for(const u of ['https://example.org.invalid','https://example.com','https://badexample.org'])assert(!sameSite(first,u))
+ assert(!sameSite('https://one.github.io','https://two.github.io'))
+})
+test('ad requests and content are differentiated',()=>{
+ const decision=(url,resourceType='script')=>decide(first,{url,resourceType},engine)
+ for(const u of ['https://ad.doubleclick.net/x','https://www.youtube.com/pagead/adview','https://youtube.com/api/stats/ads','https://imasdk.googleapis.com/js/sdk.js','https://media.example.org/vast.xml'])assert.equal(decision(u),'request',u)
+ for(const u of ['https://www.youtube.com/youtubei/v1/player','https://cdn.example.org/play.mp4','https://example.org/video.m3u8','https://i.ytimg.com/thumb.jpg'])assert.equal(decision(u),'',u)
+ assert.equal(decision('https://other.example.com','mainFrame'),'redirect')
+})

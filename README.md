@@ -1,0 +1,63 @@
+<p align="center"><img src="assets/icon.png" width="84" alt="Isolandis"></p>
+
+<h1 align="center">Isolandis</h1>
+<p align="center"><b>Open a video site without bringing your everyday browser session along.</b></p>
+<p align="center"><a href="https://github.com/wa-ys/Isolandis/releases">Download</a> · <a href="#what-gets-blocked">How filtering works</a> · <a href="#privacy-boundaries">Privacy</a> · <a href="#build-from-source">Build from source</a></p>
+
+![Isolandis library with an empty address field and an illustrated coastal lighthouse](docs/library.png)
+
+## Why use it?
+
+A friend sends you a video link. You want to watch it without signing into your usual accounts, collecting site cookies in your browser, or chasing pop-ups across your desktop. Paste the HTTPS address into Isolandis, watch, and select **Library** when you're done.
+
+Every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no preloaded catalogue, account requirement, or app analytics. Saving a site is optional. Only its origin is saved, leaving out the path, query and fragment.
+
+## Get started
+
+1. Download the archive for your computer from [Releases](https://github.com/wa-ys/Isolandis/releases). Choose Windows x64, Linux x64, or macOS for Apple silicon (arm64) or Intel (x64), as available.
+2. Extract the entire archive. On Windows launch **Isolandis.exe** from the extracted folder. On Linux run `./Isolandis` in the extracted folder. On macOS open **Isolandis.app**. These preview builds lack commercial code signing and Apple notarization. If your OS blocks the package, build from source or wait for a signed release.
+3. Paste a site you trust. Leave **Save this site** unchecked for a one-time visit. Use **Library** to end the visit. In a focused website, Ctrl+W or Cmd+W also ends it.
+4. For broader network filtering, open **Privacy → Download lists**. No remote lists are fetched until you ask.
+
+## See the difference
+
+Open **Protection demo** and switch between Off and On. Both screenshots show a **local simulation** of a pre-roll, an unwanted window and a banner. These are examples of interruptions, not measurements from a live website.
+
+| Simulated interruptions | Protection preview |
+| --- | --- |
+| ![Local demo with overlays](docs/before.png) | ![Local demo with overlays hidden](docs/after.png) |
+
+## What gets blocked?
+
+- **Network requests.** The open-source [Ghostery adblocker](https://github.com/ghostery/adblocker) matches bundled rules. Optional [EasyList and EasyPrivacy](https://easylist.to/) network lists can be refreshed or removed locally. No remote filter scripts are executed.
+- **YouTube.** Built-in rules target known ad endpoints, hide selected promotional elements and press visible skip controls during identified ad breaks. YouTube changes its player frequently. Unskippable ads, ads delivered with video content, and creator sponsorships can remain. No promise of ad-free playback.
+- **Pop-ups and redirects.** New windows and cross-site top-level navigation are denied. Subdomains of the same registrable site can navigate. A different domain ending requires a new session. Embedded media may still contact other domains.
+- **Compatibility.** Toggle network filtering in the viewing bar to reload a page with fewer restrictions. The pop-up and permission rules stay in place. The counter includes blocked requests, pop-ups and redirects, not individual ads.
+
+## Privacy boundaries
+
+![Privacy controls including optional list downloads](docs/privacy.png)
+
+Remote content runs in a sandboxed web view with context isolation, no Node integration and no access to the library's IPC bridge. The app denies browser permission requests, display capture, file downloads and new windows. It does not import your regular browser's passwords, history, profiles or cookies.
+
+**Isolandis is not an anonymity service or a security guarantee.** Sites can still see your IP, device characteristics, interactions, and anything you submit or choose to upload. Like other desktop applications, the app runs under your OS account. Downloaded lists and saved origins are ordinary local files. System caches or crash reports may leave traces. Use trusted HTTPS sites and keep the runtime updated. Some sign-ins, protected media and external players won't work with these restrictions. Only use content you have permission to access.
+
+## Build from source
+
+Requires Node.js 24 and npm. From the repository directory run
+
+```sh
+npm ci
+npm test
+npm start
+```
+
+Run `npm run smoke` with a graphical desktop for a real Electron UI test using local fixtures. Run `npm run pack` to create a portable archive for the current platform under `dist/`. The [build workflow](.github/workflows/build.yml) builds packages on native runners.
+
+### What was tested
+
+Windows x64 source and packaged app tests cover library controls, the comparison demo, separate cookie and local storage sessions, blocked pop-ups, denied notifications and a simulated YouTube player. A short Windows live playback check also loaded a YouTube video. The synthetic test verifies skip behavior independently of live ad delivery. Cross-platform CI performs policy checks and packaging. A successful build alone does not establish playback compatibility.
+
+## License and credits
+
+Isolandis is licensed under [GPL-3.0-only](LICENSE). See [third-party notices](NOTICE.md) for the filtering engine, icons and other components. Independent project, unaffiliated with YouTube, Ghostery or the sites you visit.

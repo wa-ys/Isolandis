@@ -1,0 +1,40 @@
+name: Desktop packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, arch: x64, label: Windows}
+          - {os: ubuntu-latest, arch: x64, label: Linux}
+          - {os: macos-latest, arch: arm64, label: macOS}
+          - {os: macos-latest, arch: x64, label: macOS}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run pack
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Isolandis-${{ matrix.label }}-${{ matrix.arch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0

@@ -1,0 +1,33 @@
+const {getDomain}=require('tldts')
+const {FiltersEngine,Request}=require('@ghostery/adblocker')
+const rules=[
+  'doubleclick.net','googlesyndication.com','googleadservices.com','imasdk.googleapis.com',
+  'adnxs.com','adservice.google.com','popads.net','popcash.net','adsterra.com',
+  'exoclick.com','taboola.com','outbrain.com','scorecardresearch.com','google-analytics.com',
+  'adform.net','criteo.com','adsrvr.org','amazon-adsystem.com','ads.pubmatic.com'
+].map(host=>'||'+host+'^').concat([
+  '||youtube.com/api/stats/ads','||youtube.com/pagead/','||youtube.com/ptracking',
+  '||youtube.com/get_midroll_info','||youtube.com/youtubei/v1/player/ad_break',
+  '||youtube.com/youtubei/v1/feedback/ads','||google.com/pagead/',
+  '*/preroll.xml^','*/vast.xml^','*/vmap.xml^','*/adserver/','*/ads/banner/',
+]).join('\n')
+function address(raw){
+  if(typeof raw!=='string'||!raw.trim()||raw.length>4096||/[\\\s]/.test(raw.trim()))throw Error('Enter a valid HTTPS address.')
+  const v=raw.trim()
+  const u=new URL(/^[a-z][\w+.-]*:/i.test(v)?v:'https://'+v)
+  if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))throw Error('Use HTTPS without embedded passwords.')
+  return u
+}
+const siteKey=u=>getDomain(u.hostname,{allowPrivateDomains:true})||u.hostname
+function sameSite(first,next){
+  try{return siteKey(address(first))===siteKey(address(next))}catch{return false}
+}
+function makeEngine(extra=''){return FiltersEngine.parse(rules+'\n'+extra,{loadCosmeticFilters:false,loadExtendedSelectors:false})}
+function decide(first,req,engine){
+  const {url,resourceType:type}=req
+  if(type==='mainFrame')return sameSite(first,url)?'':'redirect'
+  if(/^(data|blob):/i.test(url))return ''
+  if(!/^(https|wss):/i.test(url))return 'request'
+  return engine.match(Request.fromRawDetails({url,type,sourceUrl:first})).match?'request':''
+}
+module.exports={address,makeEngine,sameSite,decide}
