@@ -127,3 +127,19 @@ i[data-i="shield-check"]{--icon:url("../assets/icons/shield-check.svg")}
 #remove{color:#ffacac;margin-right:auto}
 .hero{padding-block:36px}
 .line{margin-top:24px}
+
+#shelf{width:min(920px,94vw);max-height:90vh;padding:28px;border:1px solid #314653;border-radius:26px;background:linear-gradient(145deg,#152b39,#0c1924);overflow:auto;overflow-wrap:anywhere}
+#shelf.quick{width:490px}
+#shelf .line{margin:0 0 20px}
+#shelf .buttons{justify-content:start;margin:14px 0;gap:6px}
+#shelf button{display:inline-flex;margin:3px 0}
+#shelf>button{display:flex;width:100%;background:#203643;white-space:normal}
+#shelf video{width:100%;max-height:65vh;background:black}
+.sgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sgrid>div,.quick .sgrid button{background:linear-gradient(145deg,#21404b,#122434);border:1px solid #375160;border-radius:18px;padding:16px;min-width:0}
+.sgrid small,.quick strong{color:var(--mint)}
+.sgrid h3{margin:9px 0}
+.quick .sgrid button{flex-direction:column;padding:14px 5px}
+.quick .sgrid button:hover{background:#245454}
+.quick strong{font-size:29px}
+@media(max-width:1030px){nav button{padding:9px}.bar{width:96%}}

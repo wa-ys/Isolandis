@@ -20,6 +20,26 @@
 
 ![Isolandis library with an empty address field and an illustrated coastal lighthouse](docs/library.png)
 
+## Take a video offline
+
+<img src="docs/quick.png" width="245" alt="Quick controls"> <img src="docs/videos.png" width="245" alt="Offline library with a downloaded video">
+
+1. Open your site and start playback. Drag the floating dot anywhere convenient. Tap it for Home, Back, Reload, Switch profile, Download, My videos and History. The dot hides during fullscreen video. On Android's native player, tap to reveal the controls. Android TV remotes can use Menu.
+2. Select **Download**, check the source and title, then select a quality if available. Keep the app open. Pause and resume are available for active transfers. Servers without validated byte ranges may restart a file. Expired links can require a fresh download.
+3. From Home choose **Videos** on Android or **Videos & history** on desktop. Sort by date, title or profile. Play a completed video offline with the built-in controls. Starting a local video ends the current site session. Delete unwanted files here to free space.
+
+Use this for material you have permission to download. Detection supports direct HTTPS MP4 and WebM files and some unencrypted, finite HLS playlists with combined audio and video in MPEG-TS. The app reads available variants without upscaling. Some sites only provide the original file. DRM, live streams, separated audio tracks, login-dependent links, redirects and many YouTube streams are unsupported. A Play button depends on successful transfer. Your device must support the codec.
+
+**Watch history is off by default.** Enable it in History to keep up to 150 recent page links with title, date and site profile on your device. Playback signals can include autoplay. Titles fall back to a filename or site. Most query parameters are removed, so some pages may reopen at a different position. Turn recording off to stop future entries. Clear history to remove existing ones.
+
+Downloads and history are separate from temporary website sessions. Partial downloads keep the source address, which may contain private tokens, until completion or deletion. Stored titles, paths, selected video identifiers and local files may also be sensitive. These files use local app storage without additional encryption. Removing a profile does not remove its downloads or history.
+
+## Designed to keep background work low
+
+Isolandis opens one site at a time. Its default resource-saving behavior limits simultaneous transfers to two, streams files to disk and stops progress refreshes when the library closes. The desktop HLS player loads on demand. Android's native player uses a 24 MiB target for its media buffer. This is not a cap on total app memory.
+
+One packaged Windows x64 run on an empty home screen averaged 0.42% CPU and 347 MiB of private memory across Electron processes. The test sampled once per second for ten seconds after four seconds of warm-up using Electron app metrics under Playwright. This is an idle measurement. Site scripts, decoding, resolution and hardware can substantially change usage. Run `test/videos.cjs` with `BENCH=1` and `ISOLANDIS_BIN` pointing to the executable to repeat it. This test contacts MDN for a CC0 clip.
+
 ## Site profiles
 
 Start with an empty library, or select **Add YouTube, Blender & Internet Archive**. The three examples are optional. Adding them does not visit the sites. Each tile has a local picture, so the library never needs to fetch icons from your sites.
@@ -32,7 +52,7 @@ Use **Add profile** to pick one of six avatars, enter a name and save an HTTPS s
 
 A friend sends you a video link. You want to watch it without signing into your usual accounts, collecting site cookies in your browser, or chasing pop-ups across your desktop. Paste the HTTPS address into Isolandis, watch, and select **Library** when you're done.
 
-On desktop, every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no account requirement or app analytics. Saving a site is optional. Only the origin of a website address is saved, leaving out the path, query and fragment.
+On desktop, every visit starts in a new in-memory Electron session. Even reopening the same site starts fresh. There is no account requirement or app analytics. Saving a site is optional. For profile shortcuts, only the origin of a website address is saved, leaving out the path, query and fragment.
 
 ## Desktop setup
 
@@ -60,7 +80,7 @@ Open **Protection demo** and switch between Off and On. Both screenshots show a 
 
 ![Privacy controls including optional list downloads](docs/privacy.png)
 
-Remote content runs in a sandboxed web view with context isolation, no Node integration and no access to the library's IPC bridge. The app denies browser permission requests, display capture, file downloads and new windows. It does not import your regular browser's passwords, history, profiles or cookies.
+Remote content runs in a sandboxed web view with context isolation, no Node integration and no access to the library's IPC bridge. The app denies browser permission requests, display capture, site-initiated downloads and new windows. It does not import your regular browser's passwords, history, profiles or cookies.
 
 **Isolandis is not an anonymity service or a security guarantee.** Sites can still see your IP, device characteristics, interactions, and anything you submit or choose to upload. Like other desktop applications, the app runs under your OS account. Downloaded lists and saved origins are ordinary local files. System caches or crash reports may leave traces. Use trusted HTTPS sites and keep the runtime updated. Some sign-ins, protected media and external players won't work with these restrictions. Only use content you have permission to access.
 

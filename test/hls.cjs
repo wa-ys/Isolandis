@@ -1,0 +1,20 @@
+const {_electron}=require('playwright-core')
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'iso-hls-'))
+;(async()=>{
+ const dir=path.join(tmp,'offline')
+ fs.mkdirSync(dir)
+ fs.copyFileSync(process.argv[2],path.join(dir,'fixture-0.ts'))
+ fs.writeFileSync(path.join(tmp,'videos.json'),JSON.stringify({jobs:[{id:'fixture',title:'Fixture',date:0,profile:'Test',state:'Ready',hls:true,total:1,durations:[4],label:'240p'}],history:[],enabled:false}))
+ const app=await _electron.launch({executablePath:process.env.ISOLANDIS_BIN||undefined,args:['--user-data-dir='+tmp,...(process.env.ISOLANDIS_BIN?[]:['.'])]})
+ try{
+ const w=await app.firstWindow()
+ w.setDefaultTimeout(7000)
+ w.on('pageerror',e=>console.error(e.message))
+ w.on('console',m=>console.log(m.text().slice(0,200)))
+ await w.click('#offline')
+ await w.click('#shelf button:has-text("Play")')
+ await w.waitForFunction(()=>document.querySelector('#shelf video')?.currentTime>0)
+ console.log('PASS: offline HLS player')
+ }finally{await app.close();fs.rmSync(tmp,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1})

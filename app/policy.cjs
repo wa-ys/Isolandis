@@ -1,5 +1,5 @@
 const {getDomain}=require('tldts')
-const {FiltersEngine,Request}=require('@ghostery/adblocker')
+let Request
 const rules=[
   'doubleclick.net','googlesyndication.com','googleadservices.com','imasdk.googleapis.com',
   'adnxs.com','adservice.google.com','popads.net','popcash.net','adsterra.com',
@@ -22,7 +22,10 @@ const siteKey=u=>getDomain(u.hostname,{allowPrivateDomains:true})||u.hostname
 function sameSite(first,next){
   try{return siteKey(address(first))===siteKey(address(next))}catch{return false}
 }
-function makeEngine(extra=''){return FiltersEngine.parse(rules+'\n'+extra,{loadCosmeticFilters:false,loadExtendedSelectors:false})}
+function makeEngine(extra=''){
+ const blocker=require('@ghostery/adblocker')
+ Request=blocker.Request
+ return blocker.FiltersEngine.parse(rules+'\n'+extra,{loadCosmeticFilters:false,loadExtendedSelectors:false})}
 function decide(first,req,engine){
   const {url,resourceType:type}=req
   if(type==='mainFrame')return sameSite(first,url)?'':'redirect'

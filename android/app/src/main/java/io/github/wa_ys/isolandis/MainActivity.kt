@@ -87,6 +87,7 @@ class MainActivity : Activity() {
     private var legacy=false
     private fun pulse(v:WebView){
         if(!resumed || activeProfile==null || v!==webView || player!=null) return
+        record()
         root.removeCallbacks(expiry)
         root.postDelayed(expiry,5500)
         if(!webPlaying){webPlaying=true;syncDisplay()}
@@ -120,7 +121,13 @@ class MainActivity : Activity() {
                     if ($query) window.islePlayback.postMessage('playing');
                   };
                   document.addEventListener('playing',check,true);
-                  setInterval(check,1500);
+                  let last=0;
+                  document.addEventListener('timeupdate',e=>{
+                    if(e.target instanceof HTMLVideoElement && performance.now()-last>1800){
+                      last=performance.now();check();
+                    }
+                  },true);
+                  document.addEventListener('waiting',check,true);
                 })();
             """.trimIndent(),origins)
             legacy=false
@@ -212,8 +219,8 @@ class MainActivity : Activity() {
     }
     private var held=false
     private fun selectAt(x:Float,y:Float){
-        if(x>=homeButton.left && x<=homeButton.right && y>=homeButton.top && y<=homeButton.bottom){
-            showHome()
+        if(x>=homeButton.x && x<=homeButton.x+homeButton.width && y>=homeButton.y && y<=homeButton.y+homeButton.height){
+            quick()
             return
         }
         val now=android.os.SystemClock.uptimeMillis()
@@ -226,6 +233,7 @@ class MainActivity : Activity() {
     }
     override fun dispatchKeyEvent(e:KeyEvent):Boolean {
         val down=e.action==KeyEvent.ACTION_DOWN
+        if(down&&e.keyCode==KeyEvent.KEYCODE_MENU&&(activeProfile!=null||nativeLink!=null)){quick();return true}
         val engine=player
         if(engine!=null){
             if(e.keyCode in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_PLAY,
@@ -256,16 +264,16 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_RIGHT -> dx=step
             KeyEvent.KEYCODE_DPAD_UP -> dy=-step
             KeyEvent.KEYCODE_DPAD_DOWN -> dy=step
-            KeyEvent.KEYCODE_MENU -> { if(down && e.repeatCount==0) homeButton.performLongClick();return true }
+            KeyEvent.KEYCODE_MENU -> { if(down && e.repeatCount==0) homeButton.performClick();return true }
             KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER -> {
                 if(down){
                     if(e.repeatCount==0) held=false
                     if(!held && (e.isLongPress || e.eventTime-e.downTime>=500)){
                         held=true
-                        homeButton.performLongClick()
+                        homeButton.performClick()
                     }
                 } else if(!held && !e.isCanceled) {
-                    if(e.eventTime-e.downTime>=500) homeButton.performLongClick() else selectAt(x,y)
+                    if(e.eventTime-e.downTime>=500) homeButton.performClick() else selectAt(x,y)
                 }
                 return true
             }
@@ -415,7 +423,229 @@ class MainActivity : Activity() {
         }
     }
 
+    private val vault by lazy {Vault.get(this)}
+    private val sources=linkedMapOf<String,Source>()
+    private var nativeLink:String?=null
+    private var lastHistory=""
+    private var sortKey="date"
+    private fun pageUrl()=nativeLink?:if(activeProfile!=null)webView.url.orEmpty() else ""
+    private fun pageName():String {
+        val url=pageUrl()
+        val title=if(nativeLink==null&&activeProfile!=null)webView.title else null
+        return title?.takeUnless {it.isBlank()||it.startsWith("https://")}?:android.net.Uri.parse(url).lastPathSegment?.takeIf {it.isNotBlank()}?:siteName()
+    }
+    private fun siteName():String{
+        val link=activeProfile?.urls?.firstOrNull()?:pageUrl()
+        return runCatching {nickname("https://"+URI(link).rawAuthority)}.getOrNull()?:"Video"
+    }
+    private fun record(){
+        val url=pageUrl()
+        if(vault.tracking&&url!=lastHistory&&validUrl(url)){
+            lastHistory=url
+            runCatching {vault.remember(url,pageName(),siteName())}
+        }
+    }
+    private fun dot(parent:FrameLayout):TextView{
+        val b=label("",14).apply {
+            contentDescription="Quick controls"
+            background=android.graphics.drawable.LayerDrawable(arrayOf("B5243945","C081959E","F4FFFFFF").map {
+                panel(it,it,24)
+            }.toTypedArray()).apply {
+                setLayerInset(1,dp(6),dp(6),dp(6),dp(6))
+                setLayerInset(2,dp(11),dp(11),dp(11),dp(11))
+            }
+            elevation=dp(5).toFloat()
+            remoteFocus()
+            setOnClickListener {quick()}
+        }
+        parent.addView(b,FrameLayout.LayoutParams(dp(46),dp(46)))
+        fun place(x:Float,y:Float){
+            b.x=x.coerceIn(parent.paddingLeft.toFloat(),(parent.width-parent.paddingRight-b.width).coerceAtLeast(parent.paddingLeft).toFloat())
+            b.y=y.coerceIn(parent.paddingTop.toFloat(),(parent.height-parent.paddingBottom-b.height).coerceAtLeast(parent.paddingTop).toFloat())
+        }
+        parent.addOnLayoutChangeListener {_,_,_,_,_,_,_,_,_->
+            place(prefs.getFloat("dotX",.96f)*(parent.width-b.width),prefs.getFloat("dotY",.95f)*(parent.height-b.height))
+        }
+        var px=0f;var py=0f;var drag=false
+        b.setOnTouchListener {_,e->
+            when(e.actionMasked){
+                0->{px=e.rawX-b.x;py=e.rawY-b.y;drag=false}
+                2->{
+                    if(kotlin.math.abs(e.rawX-px-b.x)+kotlin.math.abs(e.rawY-py-b.y)>dp(5))drag=true
+                    if(drag)place(e.rawX-px,e.rawY-py)
+                }
+                1->if(!drag)b.performClick() else prefs.edit().putFloat("dotX",b.x/(parent.width-b.width).coerceAtLeast(1))
+                    .putFloat("dotY",b.y/(parent.height-b.height).coerceAtLeast(1)).apply()
+            }
+            true
+        }
+        return b
+    }
+    private inner class Sheet(title:String){
+        val dialog=android.app.Dialog(this@MainActivity)
+        val body=LinearLayout(this@MainActivity).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(16),dp(18),dp(16),dp(18))
+        }
+        init {
+            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            val header=LinearLayout(this@MainActivity).apply {gravity=Gravity.CENTER_VERTICAL}
+            header.addView(label(title,22).apply {gravity=Gravity.START},LinearLayout.LayoutParams(0,-2,1f))
+            header.addView(action("×"){dialog.dismiss()}.apply {contentDescription="Close";textSize=23f},dp(46),dp(46))
+            body.addView(header)
+            dialog.setContentView(ScrollView(this@MainActivity).apply {
+                background=panel("152C39","0D1B28",24)
+                clipToOutline=true
+                addView(body)
+            })
+            dialog.window?.apply {
+                setBackgroundDrawableResource(android.R.color.transparent)
+                setDimAmount(.72f)
+                setLayout(dp((resources.configuration.screenWidthDp-24).coerceAtMost(500)),-2)
+            }
+            dialog.show()
+        }
+        fun add(v:View,h:Int=-2){body.addView(v,LinearLayout.LayoutParams(-1,h).apply {topMargin=dp(10)})}
+        fun note(s:String)=label(s,13,"ADCAD4").apply {gravity=Gravity.START;add(this)}
+        fun option(s:String,fn:()->Unit){add(action(s){dialog.dismiss();fn()},dp(56))}
+    }
+    private fun action(s:String,fn:()->Unit)=label(s,14,"89F4DA").apply {
+        background=panel("203F4C","162D3B",15)
+        remoteFocus()
+        setOnClickListener {fn()}
+    }
+    private fun quick(){
+        val sheet=Sheet("Quick controls")
+        val items=listOf<Pair<String,()->Unit>>(
+            "⌂\nHome" to {stopPlayer();showHome()},
+            "↶\nBack" to {onBackPressed()},
+            "⟳\nReload" to {if(player!=null){player?.seekTo(0);player?.prepare();player?.play()}else webView.reload()},
+            "◫\nSwitch profile" to {switchSite()},
+            "↓\nDownload" to {chooseVideo()},
+            "▷\nMy videos" to {library()},
+            "◷\nHistory" to {library(true)}
+        )
+        for(group in items.chunked(3)){
+            val row=LinearLayout(this)
+            for((s,fn) in group)row.addView(action(s){sheet.dialog.dismiss();fn()}.apply {
+                text=android.text.SpannableString(s).apply {setSpan(android.text.style.RelativeSizeSpan(2f),0,1,33)}
+            },LinearLayout.LayoutParams(0,-1,1f).apply {setMargins(dp(3),0,dp(3),0)})
+            sheet.add(row,dp(90))
+        }
+    }
+    private fun launchPage(u:String){
+        stopPlayer();showHome()
+        openProfile(SiteProfile(nickname(u),mutableListOf(u)),0)
+    }
+    private fun switchSite(){
+        val s=Sheet("Switch profile")
+        prefs.getStringSet("library",emptySet()).orEmpty().sorted().forEach {url->s.option(nickname(url)){launchPage(url)}}
+        s.option("Manage on Home"){stopPlayer();showHome()}
+    }
+    private fun chooseVideo(){
+        val s=Sheet("Download video")
+        val info=s.note("Looking for available formats…")
+        val title=pageName()
+        val profile=siteName()
+        val videoHeight=player?.videoSize?.height?:0
+        fun load(){
+            val list=nativeLink?.let {listOf(Source(it,if(videoHeight>0)"${videoHeight}p" else "Original"))}?:sources.values.toList().asReversed()
+            vault.choices(list){rows->runOnUiThread{
+                if(!s.dialog.isShowing||isDestroyed)return@runOnUiThread
+                info.text=if(rows.isEmpty())"No supported video found. Start playback and try again. Live, protected and split streams may be unavailable." else "Choose a source you have permission to save."
+                if(rows.isEmpty())return@runOnUiThread
+                val field=EditText(this).apply {
+                    setSingleLine();setText(title);setTextColor(Color.WHITE);textSize=16f
+                    background=panel("091922","0B1720",14);setPadding(dp(12),0,dp(12),0)
+                }
+                s.add(field,dp(54))
+                rows.take(32).forEach {r->
+                    s.option(r.label+"  ·  "+(if(r.stream)"HLS" else "Video")+"\n"+android.net.Uri.parse(r.url).host){
+                        vault.add(r,field.text.toString().trim().ifEmpty {title},profile);library()
+                    }
+                }
+            }}
+        }
+        if(nativeLink!=null)load() else webView.evaluateJavascript("""Array.from(document.querySelectorAll('video,video source')).slice(0,20).map(v=>[v.currentSrc||v.src,v.videoHeight?v.videoHeight+'p':v.getAttribute('label')||'Original'])"""){json->
+            runCatching {
+                val arr=org.json.JSONArray(json)
+                for(i in 0 until arr.length()){
+                    val pair=arr.getJSONArray(i)
+                    val url=pair.getString(0)
+                    if(validUrl(url))sources[url]=Source(url,pair.getString(1).take(40))
+                }
+            }
+            load()
+        }
+    }
+    private fun library(history:Boolean=false){
+        val s=Sheet(if(history)"Watch history" else "My videos")
+        val rows=vault.rows(history).sortedWith(if(sortKey=="date")compareByDescending {it.getLong("date")} else compareBy {it.getString(sortKey).lowercase()})
+        fun refresh(){s.dialog.dismiss();library(history)}
+        fun bar(vararg entries:Pair<String,()->Unit>){
+            val row=LinearLayout(this)
+            entries.forEach {(name,fn)->row.addView(action(name,fn),LinearLayout.LayoutParams(0,-1,1f).apply {setMargins(dp(2),0,dp(2),0)})}
+            s.add(row,dp(48))
+        }
+        if(history){
+            bar("My videos" to {s.dialog.dismiss();library()},"History "+(if(vault.tracking)"on" else "off") to {vault.tracking=!vault.tracking;lastHistory="";refresh()})
+            s.note("Tap History to toggle local recording of titles, sites, dates and page links. Up to 150 recent videos.")
+            if(rows.isNotEmpty())s.option("Clear history"){
+                val confirm=Sheet("Clear history?")
+                confirm.option("Delete all history"){rows.forEach {vault.remove(it)};library(true)}
+            }
+        }else{
+            s.option("Watch history"){library(true)}
+            s.note("Saved on this device. Keep the app open during transfers. Some servers restart resumed files.")
+        }
+        bar(*listOf("date","title","profile").map {k->(if(sortKey==k)"✓ " else "")+k.replaceFirstChar {it.uppercase()} to {sortKey=k;refresh()}}.toTypedArray())
+        if(rows.isEmpty())s.note(if(history)"No recent videos." else "Play a video and choose Download from the floating dot.")
+        val active=mutableListOf<Pair<org.json.JSONObject,TextView>>()
+        val format=java.text.DateFormat.getDateInstance()
+        rows.forEach {j->
+            val item=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL
+                background=panel("203B49","122634",18)
+                setPadding(dp(14),dp(14),dp(14),dp(10))
+            }
+            fun line(t:String,size:Int,color:String)=label(t,size,color).apply {gravity=Gravity.START;maxLines=2;setPadding(0,0,0,dp(5));item.addView(this)}
+            line(j.getString("profile")+"   ·   "+format.format(java.util.Date(j.getLong("date"))),12,"86E6D3")
+            line(j.getString("title"),17,"FFFFFF")
+            val status=vault.status(j)
+            val busy=vault.active(j)
+            val sub=line(if(history)j.getString("url") else j.getString("label")+"  ·  "+status,13,"B6CAD7")
+            if(busy)active.add(j to sub)
+            val actions=LinearLayout(this)
+            val caption=when{history->"Open page";busy->"Pause";status=="Ready"->"▶  Play";status=="Failed"->"Retry";else->"Resume"}
+            actions.addView(action(caption){
+                when{
+                    history->{s.dialog.dismiss();launchPage(j.getString("url"))}
+                    busy->vault.pause(j)
+                    status=="Ready"->{s.dialog.dismiss();stopPlayer();showHome();play(android.net.Uri.fromFile(vault.file(j)).toString())}
+                    else->{vault.start(j);refresh()}
+                }
+            },LinearLayout.LayoutParams(0,-1,1f))
+            if(!busy)actions.addView(label("Delete",14,"FFAEB4").apply {
+                remoteFocus()
+                setOnClickListener {if(text=="Confirm"){vault.remove(j);refresh()}else text="Confirm"}
+            },dp(90),-1)
+            item.addView(actions,-1,dp(46))
+            s.add(item)
+        }
+        if(active.isNotEmpty())s.body.postDelayed(object:Runnable{
+            override fun run(){
+                if(!s.dialog.isShowing)return
+                for((j,line) in active){
+                    if(!vault.active(j)){refresh();return}
+                    line.text=j.getString("label")+"  ·  "+vault.status(j)
+                }
+                s.body.postDelayed(this,1000)
+            }
+        },700)
+    }
+
     private fun showHome() {
+        sources.clear();lastHistory=""
         closePage()
         root.removeAllViews()
         val scroll=ScrollView(this).apply {isFillViewport=true;setBackgroundColor(shade("09131C"))}
@@ -427,6 +657,8 @@ class MainActivity : Activity() {
         val head=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
         head.addView(ImageView(this).apply {setImageResource(R.drawable.brand)},dp(38),dp(38))
         head.addView(label("  Isolandis",22))
+        head.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
+        head.addView(action("↓  Videos"){library()},dp(102),dp(46))
         col.addView(head)
         val art=ImageView(this).apply {
             setImageResource(R.drawable.coast)
@@ -543,24 +775,30 @@ class MainActivity : Activity() {
     }.getOrDefault(false)
     private fun stopPlayer(){
         val current=player ?: return
+        nativeLink=null
         player=null
         syncDisplay()
         current.release()
         root.removeView(overlay)
         pointer?.visibility=View.VISIBLE
         overlay=null
-        if(activeProfile!=null && resumed) { webView.onResume(); if(legacy) root.post(poll) }
+        if(activeProfile!=null && resumed) { homeButton.visibility=View.VISIBLE;webView.onResume(); if(legacy) root.post(poll) }
     }
     @androidx.media3.common.util.UnstableApi
     private fun play(url:String){
         stopPlayer()
         resetDisplay()
-        if(activeProfile!=null) webView.onPause()
+        if(activeProfile!=null){homeButton.visibility=View.GONE;webView.onPause()}
         val surface=FrameLayout(this).apply {setBackgroundColor(Color.BLACK)}
+        nativeLink=url.takeIf {validUrl(it)}
         overlay=surface
         pointer?.visibility=View.INVISIBLE
         root.addView(surface)
+        val buffer=androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(10000,25000,1500,3500)
+            .setTargetBufferBytes(24*1024*1024).build()
         val engine=androidx.media3.exoplayer.ExoPlayer.Builder(this)
+            .setLoadControl(buffer)
             .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build()
         player=engine
         val controls=androidx.media3.ui.PlayerView(this).apply {
@@ -572,6 +810,7 @@ class MainActivity : Activity() {
             controllerShowTimeoutMs=3500
         }
         surface.addView(controls)
+        val playDot=if(nativeLink!=null)dot(surface) else null
         controls.requestFocus()
         val close=label("×",27).apply {
             contentDescription="Close player"
@@ -580,9 +819,10 @@ class MainActivity : Activity() {
             setOnClickListener {stopPlayer()}
         }
         surface.addView(close,FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP or Gravity.END).apply {setMargins(dp(10),dp(10),dp(10),dp(10))})
-        controls.setControllerVisibilityListener(androidx.media3.ui.PlayerView.ControllerVisibilityListener { close.visibility=it })
+        controls.setControllerVisibilityListener(androidx.media3.ui.PlayerView.ControllerVisibilityListener { close.visibility=it;playDot?.visibility=it })
         engine.addListener(object:androidx.media3.common.Player.Listener {
             override fun onEvents(player:androidx.media3.common.Player, events:androidx.media3.common.Player.Events){
+                if(player.isPlaying&&nativeLink!=null)record()
                 syncDisplay()
             }
             override fun onPlayerError(error:androidx.media3.common.PlaybackException){
@@ -604,6 +844,7 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Enter a valid HTTPS address", Toast.LENGTH_LONG).show()
             return
         }
+        sources.clear();lastHistory=""
         if(direct(profile.urls[index])) {play(profile.urls[index]);return}
         webView = try { WebView(this) } catch (e: RuntimeException) {
             android.util.Log.e("Isolandis", "WebView initialization failed", e)
@@ -663,6 +904,10 @@ class MainActivity : Activity() {
                 if (isAdHost(host) || blockedMarkers.any { full.contains(it) }) {
                     return WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), null)
                 }
+                if(u.path.orEmpty().substringAfterLast('.').lowercase() in listOf("mp4","m4v","webm","m3u8")&&u.scheme=="https"){
+                    val link=u.toString()
+                    runOnUiThread {if(view===webView&&activeProfile!=null&&sources.size<48)sources[link]=Source(link)}
+                }
                 return super.shouldInterceptRequest(view, request)
             }
 
@@ -673,6 +918,9 @@ class MainActivity : Activity() {
                 return true
             }
 
+            override fun onPageStarted(view:WebView,url:String,icon:android.graphics.Bitmap?){
+                if(view===webView){sources.clear();lastHistory=""}
+            }
             override fun onPageCommitVisible(view:WebView,url:String) {
                 if(view===webView && activeProfile!=null) view.evaluateJavascript(playerFilter+"\n"+bannerFilter,null)
             }
@@ -681,7 +929,7 @@ class MainActivity : Activity() {
             }
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
-                    Toast.makeText(this@MainActivity, "Page failed to load. Hold HOME for options.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Page failed to load. Tap the dot for options.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -693,7 +941,7 @@ class MainActivity : Activity() {
                 syncDisplay()
                 customViewCallback = callback
                 root.addView(view, FrameLayout.LayoutParams(-1, -1))
-                homeButton.visibility = View.GONE
+                homeButton.visibility=View.GONE
                 webView.visibility = View.GONE
                 window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN)
             }
@@ -704,26 +952,8 @@ class MainActivity : Activity() {
             }
         }
         page.addView(webView, FrameLayout.LayoutParams(-1,-1))
-        homeButton = label("HOME",9).apply {
-            setCompoundDrawablesWithIntrinsicBounds(0,R.drawable.home,0,0)
-            setPadding(0,dp(6),0,dp(5))
-            letterSpacing=0.1f
-            background = panel("5942AE","111737",26).apply { setStroke(dp(1),shade("ACDAFF")) }
-            elevation = dp(5).toFloat()
-            setOnClickListener { showHome() }
-            setOnLongClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setItems(arrayOf("Reload", "Home")) { _, i ->
-                        when(i){0 -> webView.reload(); else -> showHome()}
-                    }.show()
-                true
-            }
-        }
-        page.addView(homeButton, FrameLayout.LayoutParams(dp(50),dp(50),Gravity.BOTTOM or Gravity.RIGHT).apply {
-            rightMargin=dp(10)
-            bottomMargin=dp(10)
-        })
         root.addView(page)
+        homeButton=dot(root)
         installPointer()
         webView.loadUrl(profile.urls[urlIndex])
     }

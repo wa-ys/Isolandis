@@ -22,7 +22,7 @@ const [dir]=await packager({
  dir:'.',name:'Isolandis',appBundleId:'io.github.wa-ys.isolandis',out:'dist',
  platform,arch,asar:true,overwrite:true,prune:true,
  icon:platform==='linux'?undefined:icon,
- ignore:[/^\/(?:android|docs|test|scripts|dist|\.stage|\.github|\.git)(?:\/|$)/,/^\/assets\/icon\.(?:ico|icns)$/],
+ ignore:[/^\/node_modules\/hls\.js\/(?:src(?:\/|$)|dist\/(?!hls\.light\.min\.js$))/,/^\/(?:android|docs|test|scripts|dist|\.stage|\.github|\.git)(?:\/|$)/,/^\/assets\/icon\.(?:ico|icns)$/],
  darwinDarkModeSupport:true,osxSign:false
 })
 const prefix='Isolandis-'+({win32:'Windows',darwin:'macOS',linux:'Linux'})[platform]+'-'+arch
