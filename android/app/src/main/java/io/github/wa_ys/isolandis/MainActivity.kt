@@ -284,56 +284,118 @@ class MainActivity : Activity() {
     private var managing=false
     private fun nickname(url:String)=prefs.getString("title:"+url,null) ?: URI(url).rawAuthority
     private fun editSite(previous:String?=null){
+        val dialog=android.app.Dialog(this).apply {
+            requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            setCanceledOnTouchOutside(true)
+        }
         val form=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
-            setPadding(dp(16),dp(10),dp(16),0)
+            setPadding(dp(20),dp(18),dp(20),dp(22))
         }
-        val name=EditText(this).apply {
-            hint="Name (optional)"
-            setSingleLine()
-            if(previous!=null)setText(nickname(previous))
+        fun row(view:View,top:Int,height:Int=-2){
+            form.addView(view,LinearLayout.LayoutParams(-1,height).apply {topMargin=dp(top)})
         }
-        val site=EditText(this).apply {
-            hint="Website address"
-            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine()
-            setText(previous.orEmpty())
-        }
+        fun caption(value:String)=label(value,13,"BFD1DB").apply {gravity=Gravity.START}
+        val heading=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL}
+        heading.addView(label(if(previous==null)"Add profile" else "Edit profile",24).apply {
+            gravity=Gravity.START
+        },LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(label("×",23,"D5E3EB").apply {
+            contentDescription="Cancel"
+            background=panel("243746","1A2B39",24)
+            remoteFocus()
+            setOnClickListener {dialog.dismiss()}
+        },dp(44),dp(44))
+        row(heading,0)
+        row(caption("Choose an avatar"),17)
         var choice=prefs.getInt("avatar:"+previous,3)
         val picker=LinearLayout(this)
         val titles=listOf("Cinema","Peaks","Museum","Cat","Planet","Robot")
         fun paint(){
-            for(i in avatars.indices) picker.getChildAt(i).apply {
-                alpha=if(i==choice)1f else 0.60f
+            for(i in 0 until picker.childCount) picker.getChildAt(i).apply {
                 isSelected=i==choice
-                background=if(isFocused || isSelected)panel(if(isFocused)"FFFFFF" else "77EED7","0A4448",8) else null
+                background=if(isFocused || isSelected)panel("143135","11282E",13).apply {
+                    setStroke(dp(2),if(isFocused)Color.WHITE else shade("75EFCE"))
+                } else null
             }
         }
         for(i in avatars.indices){
             picker.addView(ImageView(this).apply {
                 setImageResource(avatars[i])
                 contentDescription=titles[i]
-                setPadding(dp(3),dp(3),dp(3),dp(3))
+                setPadding(dp(5),dp(5),dp(5),dp(5))
                 isFocusable=true
                 setOnClickListener {choice=i;paint()}
                 setOnFocusChangeListener {_,_->paint()}
-            },LinearLayout.LayoutParams(0,dp(47),1f))
+            },LinearLayout.LayoutParams(0,dp(((resources.configuration.screenWidthDp-72)/6).coerceIn(44,60)),1f))
         }
         paint()
-        form.addView(picker)
-        form.addView(name)
-        form.addView(site)
-        form.addView(label("Only the main address is saved.",13,"B5C9CE"))
-        val d=AlertDialog.Builder(this).setTitle(if(previous==null)"Add profile" else "Edit profile")
-            .setView(ScrollView(this).apply {addView(form)})
-            .setPositiveButton("Save",null).setNegativeButton("Cancel",null)
-        if(previous!=null)d.setNeutralButton("Remove"){_,_->
-            val saved=prefs.getStringSet("library",emptySet()).orEmpty()
-            prefs.edit().putStringSet("library",saved-previous).remove("title:"+previous).remove("avatar:"+previous).apply()
-            showHome()
+        row(picker,8)
+        fun input(title:String,placeholder:String,value:String,uri:Boolean)=EditText(this).apply {
+            val fieldId=View.generateViewId(); id=fieldId; row(caption(title).apply {labelFor=fieldId},18)
+            setSingleLine()
+            hint=placeholder
+            setText(value)
+            textSize=16f
+            setTextColor(Color.WHITE)
+            setHintTextColor(shade("829CAA"))
+            if(uri) inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions=if(uri)android.view.inputmethod.EditorInfo.IME_ACTION_DONE else android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+            fun outline(active:Boolean)=panel("0A1721","091620",14).apply {
+                setStroke(dp(if(active)2 else 1),shade(if(active)"73E7D0" else "304758"))
+            }
+            background=outline(false)
+            setOnFocusChangeListener {v,focused->v.background=outline(focused)}
+            setPadding(dp(15),0,dp(15),0)
+            row(this,7,dp(53))
         }
-        val dialog=d.show()
-        dialog.getButton(-1).setOnClickListener {
+        val name=input("Profile name","Optional",previous?.let {nickname(it)}.orEmpty(),false)
+        val site=input("Website address","https://example.com",previous.orEmpty(),true)
+        row(caption("Only the main address is saved.").apply {setTextColor(shade("92AAB9"))},8)
+        val actions=LinearLayout(this)
+        if(previous!=null){
+            val remove=label("Remove",15,"FFABB1").apply {
+                background=panel("34242F","2A202A",15)
+                remoteFocus()
+                setOnClickListener {
+                    if(text!="Confirm"){
+                        text="Confirm"
+                        postDelayed({text="Remove"},4000)
+                        return@setOnClickListener
+                    }
+                    val saved=prefs.getStringSet("library",emptySet()).orEmpty()
+                    prefs.edit().putStringSet("library",saved-previous).remove("title:"+previous).remove("avatar:"+previous).apply()
+                    dialog.dismiss()
+                    showHome()
+                }
+            }
+            actions.addView(remove,LinearLayout.LayoutParams(0,-1,1f).apply {marginEnd=dp(12)})
+        }
+        val save=label(if(previous==null)"Add profile" else "Save changes",16,"062D29").apply {
+            background=panel("87F7DD","51D9C1",15)
+            isFocusable=true
+            setOnFocusChangeListener {v,focused-> v.background=panel("87F7DD","51D9C1",15).apply {
+                if(focused)setStroke(dp(3),Color.WHITE)
+            }}
+        }
+        actions.addView(save,LinearLayout.LayoutParams(0,-1,1.7f))
+        row(actions,24,dp(52))
+        dialog.setContentView(ScrollView(this).apply {
+            background=panel("152B39","0E1C29",26)
+            clipToOutline=true
+            addView(form)
+        })
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(0.74f)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            setLayout(dp((resources.configuration.screenWidthDp-32).coerceAtMost(460)),-2)
+        }
+        dialog.show()
+        site.setOnEditorActionListener {_,action,_->
+            action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE && save.performClick()
+        }
+        save.setOnClickListener {
             val raw=site.text.toString().trim()
             val url=if(raw.contains("://"))raw else "https://"+raw
             if(!validUrl(url)){site.error="Enter a valid HTTPS website";return@setOnClickListener}
