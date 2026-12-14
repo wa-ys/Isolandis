@@ -13,8 +13,8 @@ jobs:
         include:
           - {os: windows-latest, arch: x64, label: Windows}
           - {os: ubuntu-latest, arch: x64, label: Linux}
-          - {os: macos-latest, arch: arm64, label: macOS}
-          - {os: macos-latest, arch: x64, label: macOS}
+          - {os: macos-15, arch: arm64, label: macOS}
+          - {os: macos-15-intel, arch: x64, label: macOS}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
