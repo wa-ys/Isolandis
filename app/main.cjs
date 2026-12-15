@@ -2,6 +2,8 @@ const {app,BrowserWindow,WebContentsView,session,ipcMain}=require('electron')
 const path=require('node:path'),fs=require('node:fs'),{randomUUID}=require('node:crypto')
 const {address,makeEngine,decide,sameSite}=require('./policy.cjs')
 app.enableSandbox()
+// Prefer smaller JS heaps without changing video resolution or decode settings.
+app.commandLine.appendSwitch('js-flags','--optimize-for-size')
 app.setName('Isolandis')
 const file=name=>path.join(app.getPath('userData'),name)
 const read=(name,fallback)=>{try{return fs.readFileSync(file(name),'utf8')}catch{return fallback}}

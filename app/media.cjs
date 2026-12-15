@@ -34,6 +34,7 @@ function library(root){
  fs.mkdirSync(dir,{recursive:true})
  let data={history:[],jobs:[],enabled:false}
  if(fs.existsSync(db))data=JSON.parse(fs.readFileSync(db))
+ data.groups??=[]
  const save=()=>{fs.writeFileSync(db+'.tmp',JSON.stringify(data));fs.renameSync(db+'.tmp',db)}
  const running=new Map(),sources=new Map()
  const file=j=>path.join(dir,j.id+'.'+j.ext)
@@ -100,6 +101,36 @@ function library(root){
   async control(op,v,entry){
     const j=data.jobs.find(x=>x.id===v?.id)
     switch(op){
+     case 'rename':{
+       const title=String(v.title||'').trim().slice(0,140)
+       if(!title||j?.state!=='Ready')return false
+       j.title=title;save();return true
+     }
+     case 'cover':{
+       const group=data.groups.find(g=>g.id===v.id)
+       return group?.cover?fs.promises.readFile(path.join(dir,group.id+'.jpg'),'base64').catch(()=>null):null
+     }
+     case 'saveGroup':{
+       const name=String(v.name||'').trim().slice(0,64)
+       const group=v.id?data.groups.find(g=>g.id===v.id):{id:randomUUID()}
+       if(!group||!name||data.groups.some(g=>g!==group&&g.name.toLowerCase()===name.toLowerCase()))return false
+       const ids=new Set(v.ids)
+       if(v.cover){
+         if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v.cover)||v.cover.length>600000)return false
+         fs.writeFileSync(path.join(dir,group.id+'.jpg'),Buffer.from(v.cover.split(',')[1],'base64'))
+         group.cover=true
+       }
+       group.name=name
+       group.ids=data.jobs.filter(x=>x.state==='Ready'&&ids.has(x.id)).map(x=>x.id)
+       if(!v.id)data.groups.push(group)
+       save();return true
+     }
+     case 'removeGroup':{
+       const group=data.groups.find(g=>g.id===v.id)
+       if(!group)return false
+       fs.rmSync(path.join(dir,group.id+'.jpg'),{force:true})
+       data.groups=data.groups.filter(g=>g!==group);save();return true
+     }
      case 'list':return {...data,jobs:data.jobs.map(({url,validator,durations,...row})=>row)}
      case 'history':data.enabled=!!v;save();return
      case 'clear':data.history=[];save();return
@@ -131,6 +162,7 @@ function library(root){
      case 'delete':
        if(!j||running.has(j.id))return false
        for(const f of fs.readdirSync(dir))if(f.startsWith(j.id))fs.unlinkSync(path.join(dir,f))
+       for(const g of data.groups)g.ids=g.ids.filter(id=>id!==j.id)
        data.jobs=data.jobs.filter(x=>x!==j);save();return true
      case 'thumbnail':return j?.state==='Ready'&&!j.hls?pathToFileURL(file(j)).href:null
      case 'play':

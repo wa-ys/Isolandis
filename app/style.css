@@ -212,3 +212,9 @@ main:has(#library:not([hidden])){padding:0}
 #importer textarea{resize:vertical;min-height:180px;width:100%;background:#161616;color:white;padding:16px;border-radius:10px;font:inherit}
 #importer input{margin:15px 0}
 #shelf .sgrid>div:hover{background:#202020}
+#shelf .coverPreview{width:160px;border-radius:8px;margin:10px auto}
+.groupItems{max-height:32vh;overflow:auto;margin-bottom:16px}
+#shelf .groupItems label{cursor:pointer;padding:10px;gap:12px;color:white;overflow-wrap:anywhere}
+#shelf .groupItems label:hover{background:#ffffff14}
+#shelf .groupItems input{width:19px;height:19px;flex:none;accent-color:#ff2744}
+#shelf input[hidden],#shelf .downloadList>[hidden]{display:none}

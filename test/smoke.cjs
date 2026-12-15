@@ -63,6 +63,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'isolandis-'))
  }
  await visit()
  assert.equal(await probe('document.title'),'Fixture')
+ assert.equal(await probe(`(()=>{window.ytInitialPlayerResponse={videoDetails:{title:"Clip"},adPlacements:[{}],adSlots:[{}],playerAds:[{}],streamingData:{formats:[1]}};const p=window.ytInitialPlayerResponse;return !p.adSlots&&!p.playerAds&&!p.adPlacements&&p.streamingData.formats[0]===1})()`),true)
  assert.equal(await probe('document.querySelector("button").textContent'),'123')
  assert.equal(await probe('getComputedStyle(document.querySelector("ytd-ad-slot-renderer")).display'),'none')
  assert.equal(await probe('typeof require+":"+typeof window.isle'),'undefined:undefined')

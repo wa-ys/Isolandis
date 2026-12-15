@@ -26,6 +26,10 @@ class Vault(private val ctx:Context){
         set(v){prefs.edit().putBoolean("tracking",v).apply()}
     fun rows(history:Boolean)=prefs.all.filterKeys {it.startsWith(if(history)"h-" else "v-")}.values.map {JSONObject(it as String)}
     private fun save(j:JSONObject){prefs.edit().putString(j.getString("id"),j.toString()).apply()}
+    fun rename(j:JSONObject,title:String){
+        if(title.isBlank()||status(j)!="Ready")return
+        save(j.put("title",title.trim().take(140)))
+    }
     fun remember(url:String,title:String,profile:String){
         if(!tracking)return
         val u=URI(url)

@@ -748,6 +748,68 @@ class MainActivity : Activity() {
             if(image!=null)view.post {if(view.isAttachedToWindow)view.setImageBitmap(image)}
         }
     }
+    private var coverCallback:((android.graphics.Bitmap?)->Unit)?=null
+    private fun groups()=prefs.all.filterKeys {it.startsWith("collection:")}.mapValues {org.json.JSONObject(it.value as String)}
+    private fun coverFile(id:String)=java.io.File(filesDir,id.removePrefix("collection:")+".jpg")
+    private fun groupEditor(key:String?,done:()->Unit){
+        val saved=groups()
+        val id=key?:"collection:"+java.util.UUID.randomUUID()
+        val current=saved[id]
+        val sheet=Sheet(if(current==null)"New group" else "Edit group")
+        val name=EditText(this).apply {
+            setSingleLine();hint="Group name";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+            setText(current?.optString("name").orEmpty())
+        }
+        sheet.add(name,dp(52))
+        var photo:android.graphics.Bitmap?=null
+        val preview=ImageView(this).apply {
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            if(coverFile(id).exists())setImageURI(android.net.Uri.fromFile(coverFile(id))) else visibility=View.GONE
+        }
+        sheet.add(preview,dp(130))
+        val pick=action("Choose cover from gallery"){
+            val intent=android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                type="image/*";addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            }
+            runCatching {startActivityForResult(intent,717)}.onFailure {name.error="No image picker available"}
+        }
+        sheet.add(pick,dp(46))
+        coverCallback={bitmap->
+            if(bitmap==null)name.error="Cannot read this image"
+            else{photo=bitmap;preview.setImageBitmap(bitmap);preview.visibility=View.VISIBLE}
+        }
+        sheet.dialog.setOnDismissListener {coverCallback=null}
+        val selected=current?.optString("items").orEmpty().split(",").filter {it.isNotEmpty()}.toMutableSet()
+        sheet.note("Select videos. Originals stay in their site profiles.")
+        val choices=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
+        for(j in vault.rows(false).filter {vault.status(it)=="Ready"}.sortedBy {it.getString("title")}){
+            val video=j.getString("id")
+            choices.addView(CheckBox(this).apply {
+                text=j.getString("title")+" · "+j.getString("profile");setTextColor(Color.WHITE)
+                isChecked=video in selected
+                setOnCheckedChangeListener {_,on->if(on)selected.add(video) else selected.remove(video)}
+            })
+        }
+        sheet.add(ScrollView(this).apply {addView(choices)},dp(145))
+        sheet.add(action("Save group"){
+            val title=name.text.toString().trim().take(64)
+            if(title.isEmpty()||saved.any {it.key!=id&&it.value.optString("name").equals(title,true)})name.error="Enter a unique group name"
+            else{
+                val ok=runCatching {photo?.let {bmp->coverFile(id).outputStream().use {check(bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,it))}}}.isSuccess
+                if(!ok)name.error="Could not save cover"
+                else{
+                    prefs.edit().putString(id,org.json.JSONObject().put("name",title).put("items",selected.joinToString(",")).toString()).apply()
+                    sheet.dialog.dismiss();done()
+                }
+            }
+        },dp(50))
+        if(current!=null)sheet.add(action("Remove group"){
+            val confirm=Sheet("Remove group?")
+            confirm.option("Keep videos and remove group"){
+                prefs.edit().remove(id).apply();coverFile(id).delete();sheet.dialog.dismiss();done()
+            }
+        },dp(46))
+    }
     private fun downloads(){
         val d=android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar)
         val page=LinearLayout(this).apply {
@@ -772,6 +834,7 @@ class MainActivity : Activity() {
         fun header()=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),0,dp(5),0)}
         val top=header()
         var groupKey:String?=null
+        var collection:String?=null
         fun groupOf(j:org.json.JSONObject):String{
             val p=j.getString("profile")
             return if(p.lowercase() in setOf("youtube","youtube.com","www.youtube.com","m.youtube.com"))"YouTube" else p
@@ -824,16 +887,41 @@ class MainActivity : Activity() {
         lateinit var tick:Runnable
         fun render(){
             active.clear()
+            val custom=groups()
+            val chosen=custom[collection]
+            val membership=chosen?.optString("items")?.split(",")?.toSet()
             title.text=groupKey?.let{"‹  $it"}?:"Downloads"
             edit.visibility=if(groupKey==null)View.GONE else View.VISIBLE
             edit.text=if(editing)"Done" else "Edit"
             sort.text="Sort by "+sortKey+"   ▾"
             content.removeAllViews()
             val q=search.text.toString().trim()
-            val list=vault.rows(false).filter {(groupKey==null||groupOf(it)==groupKey)&&(it.getString("title").contains(q,true)||groupOf(it).contains(q,true))}
+            val allVideos=vault.rows(false)
+            val list=allVideos.filter {(membership?.contains(it.getString("id"))?:(groupKey==null||groupOf(it)==groupKey))&&(it.getString("title").contains(q,true)||groupOf(it).contains(q,true))}
                 .sortedWith(if(sortKey=="date")compareByDescending {it.getLong("date")} else compareBy {it.getString(sortKey).lowercase()})
             val format=java.text.SimpleDateFormat("MMM d, yyyy",java.util.Locale.getDefault())
             if(groupKey==null){
+                content.addView(action("+  New group"){groupEditor(null){render()}},-1,dp(46))
+                for((id,g) in custom.entries.sortedBy {it.value.optString("name")}){
+                    val name=g.getString("name")
+                    val ids=g.optString("items").split(",").toSet()
+                    val items=allVideos.filter {it.getString("id") in ids}
+                    if(!name.contains(q,true)&&items.none {it.getString("title").contains(q,true)})continue
+                    val row=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;remoteFocus()}
+                    val art=ImageView(this).apply {
+                        scaleType=ImageView.ScaleType.CENTER_CROP
+                        background=panel("20242A","14171B",6);clipToOutline=true
+                        if(coverFile(id).exists())setImageURI(android.net.Uri.fromFile(coverFile(id)))
+                        else {setImageResource(R.drawable.quick_library);items.firstOrNull()?.let {preview(vault.file(it),this)}}
+                    }
+                    row.addView(art,dp(100),dp(60))
+                    val words=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),0,0,0)}
+                    words.addView(textView(name,17));words.addView(textView("My group · "+items.size,13,"AFAFAF"))
+                    row.addView(words,weight())
+                    row.addView(label("Edit",14,"55A6FF").apply {remoteFocus();setOnClickListener {groupEditor(id){render()}}},dp(48),-1)
+                    row.setOnClickListener {collection=id;groupKey=name;search.setText("");scroll.scrollTo(0,0)}
+                    content.addView(row,-1,dp(84))
+                }
                 for((name,items) in list.groupBy {groupOf(it)}){
                     val row=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;remoteFocus()}
                     val poster=ImageView(this).apply {
@@ -884,9 +972,14 @@ class MainActivity : Activity() {
                 fun activate(){
                     when{
                         editing&&!busy->{
-                            val confirm=Sheet("Delete video?")
+                            val confirm=Sheet("Edit video")
+                            if(ready){
+                                val input=EditText(this@MainActivity).apply {setText(j.getString("title"));setTextColor(Color.WHITE);setSingleLine()}
+                                confirm.add(input,dp(54))
+                                confirm.option("Save title"){vault.rename(j,input.text.toString());render()}
+                            }
                             confirm.note(j.getString("title"))
-                            confirm.option("Delete from device"){vault.remove(j);java.io.File(cacheDir,f.name+".jpg").delete();render()}
+                            confirm.option("Delete from device"){Sheet("Delete video?").option("Delete permanently"){vault.remove(j);java.io.File(cacheDir,f.name+".jpg").delete();render()}}
                         }
                         busy->vault.pause(j)
                         ready->{d.dismiss();stopPlayer();showHome();play(android.net.Uri.fromFile(f).toString())}
@@ -894,8 +987,8 @@ class MainActivity : Activity() {
                     }
                 }
                 val image=when{editing&&!busy->R.drawable.quick_close;busy->R.drawable.quick_pause;ready->R.drawable.quick_ready;else->R.drawable.quick_download}
-                val desc=when{editing&&!busy->"Delete";busy->"Pause";ready->"Play";else->"Resume"}
-                row.addView(icon(image,desc,if(editing&&!busy)"FF5454" else "3694FF"){activate()},dp(46),dp(46))
+                val desc=when{editing&&!busy->"Edit video";busy->"Pause";ready->"Play";else->"Resume"}
+                if(editing&&!busy)row.addView(action("Edit"){activate()},dp(52),dp(40)) else row.addView(icon(image,desc,"3694FF"){activate()},dp(46),dp(46))
                 row.setOnClickListener {activate()}
                 content.addView(row,-1,maxOf(dp(86),width*9/16+dp(12)))
             }
@@ -922,7 +1015,7 @@ class MainActivity : Activity() {
             if(active.isNotEmpty())page.postDelayed(tick,800)
         }
         fun up(){
-            groupKey=null;editing=false;search.setText("");scroll.scrollTo(0,0)
+            collection=null;groupKey=null;editing=false;search.setText("");scroll.scrollTo(0,0)
         }
         title.setOnClickListener {if(groupKey!=null)up()}
         d.setOnKeyListener {_,code,event->
@@ -1051,6 +1144,24 @@ class MainActivity : Activity() {
     @Deprecated("Document picker")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==717&&resultCode==RESULT_OK){
+            val uri=data?.data?:return
+            val callback=coverCallback?:return
+            if(uri.scheme!="content")return
+            thumbs.execute {
+                val small=runCatching {
+                    val opts=android.graphics.BitmapFactory.Options().apply {inJustDecodeBounds=true}
+                    contentResolver.openInputStream(uri)?.use {android.graphics.BitmapFactory.decodeStream(it,null,opts)}
+                    require(opts.outWidth>0&&opts.outHeight>0)
+                    while(maxOf(opts.outWidth,opts.outHeight)/opts.inSampleSize.coerceAtLeast(1)>1280)opts.inSampleSize=opts.inSampleSize.coerceAtLeast(1)*2
+                    opts.inJustDecodeBounds=false
+                    val bmp=contentResolver.openInputStream(uri)?.use {android.graphics.BitmapFactory.decodeStream(it,null,opts)}?:error("Invalid image")
+                    android.media.ThumbnailUtils.extractThumbnail(bmp,480,270)
+                }.getOrNull()
+                runOnUiThread {if(callback===coverCallback)callback(small)}
+            }
+            return
+        }
         if(requestCode!=716||resultCode!=RESULT_OK)return
         val uri=data?.data?:return
         val field=importField?:return

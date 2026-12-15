@@ -92,9 +92,48 @@ function progress(j){
 function site(j){
  return /^(?:(?:www|m)\.)?youtube(?:\.com)?$/i.test(j.profile)?'YouTube':j.profile
 }
+function editGroup(data,g){
+ const step=show(g?'Edit group':'New group')
+ const name=el('input');name.placeholder='Group name';name.maxLength=64;name.value=g?.name||''
+ const preview=el('img');preview.className='coverPreview';preview.hidden=true
+ let cover
+ if(g?.cover)api('cover',g).then(src=>{if(src&&!cover){preview.src='data:image/jpeg;base64,'+src;preview.hidden=false}})
+ const upload=el('input');upload.type='file';upload.accept='image/*';upload.hidden=true
+ btn('Choose cover image',()=>upload.click())
+ const msg=el('p','Select saved videos. The originals stay in their site profiles.')
+ const selected=new Set(g?.ids)
+ const pane=el('div');pane.className='groupItems'
+ for(const j of data.jobs.filter(j=>j.state==='Ready')){
+   const row=el('label',null,pane),check=el('input',null,row)
+   check.type='checkbox';check.checked=selected.has(j.id)
+   check.onchange=()=>check.checked?selected.add(j.id):selected.delete(j.id)
+   row.append(j.title+' · '+j.profile)
+ }
+ const save=btn('Save group',async()=>{
+   if(await api('saveGroup',{id:g?.id,name:name.value,ids:[...selected],cover}))list()
+   else msg.textContent='Enter a unique group name.'
+ });save.className='primary'
+ upload.onchange=async()=>{
+   const file=upload.files[0];if(!file)return
+   save.disabled=true
+   try{
+     const bitmap=await createImageBitmap(file)
+     const c=document.createElement('canvas');c.width=480;c.height=270
+     const ratio=Math.max(480/bitmap.width,270/bitmap.height),w=bitmap.width*ratio,h=bitmap.height*ratio
+     c.getContext('2d').drawImage(bitmap,(480-w)/2,(270-h)/2,w,h);bitmap.close()
+     cover=c.toDataURL('image/jpeg',.85);preview.src=cover;preview.hidden=false
+   }catch{msg.textContent='Choose a readable image.'}finally{save.disabled=false}
+ }
+ if(g)btn('Remove group',async e=>{
+   if(e.target.textContent!=='Keep videos and remove group'){e.target.textContent='Keep videos and remove group';return}
+   await api('removeGroup',g);list()
+ })
+ btn('Cancel',()=>list())
+ name.focus()
+}
 async function list(history=false,group=null,queue=false){
  const refresh=()=>list(history,group,queue)
- const step=show(history?'Watch history':queue?'Transfers':group||'Downloads',history?'downloads':queue?'downloads transfers':'downloads'),data=await api('list')
+ const step=show(history?'Watch history':queue?'Transfers':group?.name||group||'Downloads',history?'downloads':queue?'downloads transfers':'downloads'),data=await api('list')
  if(gen!==step)return
  const tabs=el('div');tabs.className='buttons'
  let search
@@ -104,6 +143,8 @@ async function list(history=false,group=null,queue=false){
  }
  else{
    if(group||queue)btn('← All profiles',()=>list(),tabs)
+   if(!queue&&!group)btn('+ New group',()=>editGroup(data),tabs)
+   if(group?.id)btn('Edit group',()=>editGroup(data,group),tabs)
    if(!queue)btn('Transfers',()=>list(false,null,true),tabs)
    search=el('input',null,tabs);search.placeholder='Search downloads';search.type='search'
    const footer=el('div');footer.className='downNav'
@@ -120,7 +161,7 @@ async function list(history=false,group=null,queue=false){
    el('p',data.enabled?'Recording locally · Last 150 videos.':'History is off. Enable it to remember titles, sites, dates and page links on this device.')
  }
  const controls=el('div');controls.className='buttons'
- const entries=history?data.history:data.jobs.filter(j=>queue?j.state!=='Ready':!group||site(j)===group)
+ const entries=history?data.history:data.jobs.filter(j=>queue?j.state!=='Ready':!group||(group.id?group.ids.includes(j.id):site(j)===group))
  for(const k of ['date','title','profile'])btn(k[0].toUpperCase()+k.slice(1),()=>{sort=k;refresh()},controls).className=k===sort?'primary':''
  entries.sort((a,b)=>sort==='date'?b.date-a.date:a[sort].localeCompare(b[sort]))
  if(!entries.length)el('p',history?'Nothing watched yet.':queue?'No pending transfers.':'Open a site, play a video, then choose Download from the floating dot.')
@@ -147,6 +188,21 @@ async function list(history=false,group=null,queue=false){
  },{root:box})
  const active=new Map()
  if(!history&&!group&&!queue){
+   for(const g of data.groups){
+     const card=el('div',null,grid)
+     const canvas=el('canvas',null,card);canvas.width=320;canvas.height=180
+     const items=entries.filter(j=>g.ids.includes(j.id))
+     if(g.cover)api('cover',{id:g.id}).then(src=>{
+       if(!src||gen!==step)return
+       const img=new Image();img.onload=()=>canvas.getContext('2d').drawImage(img,0,0,320,180);img.src='data:image/jpeg;base64,'+src
+     })
+     else if(items.length){canvas.dataset.id=items[0].id;observer.observe(canvas)}
+     const words=el('div',null,card);el('small','My group',words);el('h3',g.name,words);el('p',items.length+' saved',words)
+     card.dataset.titles=items.map(j=>j.title).join(' ')
+     btn('Edit',()=>editGroup(data,g),card)
+     btn('View  ›',()=>list(false,g),card).className='primary'
+     card.onclick=e=>{if(!e.target.closest('button'))list(false,g)}
+   }
    const groups=Map.groupBy(entries,site)
    for(const [name,items] of groups){
      const card=el('div',null,grid)
@@ -178,6 +234,12 @@ async function list(history=false,group=null,queue=false){
    const size=j.bytes||(!j.hls&&j.done)
    const p=el('p',j.state==='Ready'?[j.label,size?(size/1048576).toFixed(1)+' MB':'',new Date(j.date).toLocaleDateString()].filter(Boolean).join('  ·  '):progress(j),words)
    const action=async op=>{await api(op,{id:j.id});refresh()}
+   if(j.state==='Ready')btn('Rename',()=>{
+     show('Rename video')
+     const title=el('input');title.value=j.title;title.maxLength=140
+     btn('Save title',async()=>{if(await api('rename',{id:j.id,title:title.value}))refresh()}).className='primary'
+     btn('Cancel',refresh);title.select()
+   },card)
    if(j.state==='Ready')btn('▶ Play',()=>play(j),card).className='primary'
    else if(['Queued','Downloading'].includes(j.state)){active.set(j.id,p);btn('Pause',()=>action('pause'),card);continue}
    else btn(j.state==='Failed'?'Retry':'Resume',()=>action('resume'),card)
