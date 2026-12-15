@@ -149,10 +149,27 @@ function openSite(raw,browse=false){
   }
   wc.setWindowOpenHandler(()=>{count('popup');return {action:'deny'}})
   wc.on('will-attach-webview',e=>e.preventDefault())
-  wc.on('will-navigate',(e,target)=>{if(!sameSite(browser?target:url,target)){e.preventDefault();count('redirect')}})
+  const approved=currentProfile?.urls||[url]
+  const allowed=target=>browser?sameSite(target,target):approved.some(source=>sameSite(source,target))
+  let landed=false,offered=false
+  wc.on('will-navigate',(e,target)=>{if(!allowed(target)){e.preventDefault();count('redirect')}})
+  wc.on('did-navigate',()=>{landed=true})
   ses.webRequest.onBeforeRequest((req,cb)=>{
     let reason=''
-    try{reason=decide(browser?(req.resourceType==='mainFrame'?req.url:current):url,req,engine)}catch{reason='request'}
+    try{
+      if(req.resourceType==='mainFrame'){
+        if(!allowed(req.url)){
+          reason='redirect'
+          if(!landed&&!offered&&!covered&&guest===view&&req.method==='GET'&&req.url.startsWith('https:')&&
+             !decide(url,{url:req.url,resourceType:'script'},engine)){
+            const destination=address(req.url)
+            offered=true
+            cover(true)
+            win.webContents.send('menu',{redirect:destination.href})
+          }
+        }
+      }else reason=decide(browser?current:url,req,engine)
+    }catch{reason='request'}
     if(reason==='request'&&!enabled&&req.url.startsWith('https://'))reason=''
     cb({cancel:!!reason})
     if(reason)count(reason)
@@ -160,9 +177,9 @@ function openSite(raw,browse=false){
   wc.on('did-navigate',(_,target)=>{if(guest===view){current=target;problem='';report()}})
   wc.on('did-fail-load',(_,code,desc,failedUrl,main)=>{
     if(guest!==view||!main||code===-3)return
-    problem='Cannot load this page · '+desc
+    problem=code===-20?'Redirect blocked · Check the destination before continuing':code===-101?'Connection reset · Retry or choose another site':'Cannot load this page · '+desc
     report()
-    if([-101,-102,-105,-118,-7].includes(code)&&!covered&&currentProfile?.urls.length>1){
+    if([-101,-102,-105,-118,-7].includes(code)&&!covered&&currentProfile?.urls.length>0){
       cover(true)
       win.webContents.send('menu',{recovery:currentProfile.id,failed:currentProfile.selected})
     }

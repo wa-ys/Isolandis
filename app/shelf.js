@@ -29,11 +29,18 @@ function show(title,kind=''){
 box.onclose=()=>{reset();send('cover',false)}
 function leave(action,url){box.close();send(action,url)}
 function menu(action){
+ if(action?.redirect){
+   show('Website moved?','organize')
+   el('p','This profile redirected to '+new URL(action.redirect).host+'. Open only if you trust this address.')
+   btn('Open once',()=>leave('open',action.redirect))
+   btn('Back to profiles',()=>leave('close'))
+   return
+ }
  if(action?.recovery){
    const p=state.sites.find(item=>item.id===action.recovery)
    if(!p)return send('cover',false)
    show('Connection failed','organize')
-   el('p',new URL(action.failed).hostname+' could not be reached. Retry or choose a new default for '+p.name+'.')
+   el('p',new URL(action.failed).hostname+' could not be reached.'+(p.urls.length>1?' Retry or choose a new default for '+p.name+'.':' Check your connection and retry.'))
    btn('Retry',()=>leave('reload'))
    for(const site of p.urls)if(site!==action.failed)btn(site.slice(8),()=>leave('alternate',site))
    btn('Back to profiles',()=>leave('close'))

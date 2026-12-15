@@ -1589,6 +1589,8 @@ class MainActivity : Activity() {
         webView.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         webView.setBackgroundColor(Color.BLACK)
         webView.webViewClient = object : WebViewClient() {
+            private var landed=false
+            private var offered=false
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 if (view === webView && activeProfile != null) {
                     showHome()
@@ -1625,6 +1627,16 @@ class MainActivity : Activity() {
                 if (request == null || !request.isForMainFrame) return false
                 val target = request.url.toString()
                 if (isAllowedMainFrame(target)) { if(direct(target)){play(target);return true};return false }
+                if(view===webView && !landed && !offered && request.isRedirect && request.method=="GET" && validUrl(target)){
+                    val host=URI(target).host.lowercase()
+                    if(!isAdHost(host)){
+                        offered=true
+                        val sheet=librarySheet("Website moved?")
+                        sheet.note("This profile redirected to "+URI(target).rawAuthority+". Open only if you trust this address.")
+                        sheet.option("Open once"){stopPlayer();showHome();openProfile(SiteProfile(host,mutableListOf(target)),0)}
+                        sheet.option("Back to profiles"){showHome()}
+                    }
+                }
                 return true
             }
 
@@ -1632,6 +1644,7 @@ class MainActivity : Activity() {
                 if(view===webView){sources.clear();lastHistory="";if(browser)address.setText(url)}
             }
             override fun onPageCommitVisible(view:WebView,url:String) {
+                if(view===webView && isAllowedMainFrame(url))landed=true
                 if(filtering.get() && view===webView && activeProfile!=null) view.evaluateJavascript(playerFilter+"\n"+bannerFilter,null)
             }
             override fun onPageFinished(view:WebView,url:String) {
@@ -1640,7 +1653,7 @@ class MainActivity : Activity() {
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if(view!==webView||request?.isForMainFrame!=true||activeProfile!==profile)return
                 val key=profile.key
-                if(key!=null&&profile.urls.size>1&&error?.errorCode in setOf(ERROR_CONNECT,ERROR_HOST_LOOKUP,ERROR_TIMEOUT,ERROR_IO,ERROR_UNKNOWN)){
+                if(key!=null&&error?.errorCode in setOf(ERROR_CONNECT,ERROR_HOST_LOOKUP,ERROR_TIMEOUT,ERROR_IO,ERROR_UNKNOWN)){
                     val sheet=librarySheet("Connection failed")
                     sheet.note("Could not reach "+request.url.host+". Retry or choose a new default for "+profile.name+".")
                     sheet.option("Retry"){webView.reload()}
@@ -1756,14 +1769,22 @@ class MainActivity : Activity() {
         val p = activeProfile ?: return false
         if(browsing)return true
         val host = try { URI(raw).host?.lowercase() ?: return false } catch (_: Exception) { return false }
-        val approved = listOfNotNull(p.urls.getOrNull(urlIndex)).mapNotNull {
+        val approved = p.urls.mapNotNull {
             try { URI(it).host?.lowercase() } catch (_: Exception) { null }
         }
         fun domain(h:String)=runCatching {
             com.google.common.net.InternetDomainName.from(h).topPrivateDomain().toString()
         }.getOrDefault(h)
+        val destination=domain(host)
         return approved.any {
-            domain(it)==domain(host)||(domain(it) in setOf("9anime.me.ke","9anime.or.at")&&domain(host)=="9anime.lu")
+            val source=domain(it)
+            source==destination || when(source){
+                "9anime.me.ke","9anime.or.at" -> destination=="9anime.lu"
+                "cineb.st" -> destination=="cineb.eu"
+                "netmirror.live" -> destination=="netmirror.movie"
+                "ww5-fmovies.com" -> destination=="ww7-fmovies.com"
+                else -> false
+            }
         }
     }
 

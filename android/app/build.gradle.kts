@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.wa_ys.isolandis"
         minSdk = 24
         targetSdk = 35
-        versionCode = 191
-        versionName = "1.9.1"
+        versionCode = 192
+        versionName = "1.9.2"
     }
     packaging.jniLibs.useLegacyPackaging = true
     sourceSets["main"].assets.srcDir("../../app/lookup")

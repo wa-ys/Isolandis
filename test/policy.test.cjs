@@ -33,7 +33,13 @@ test('bulk import preserves heading groups, paths and the selected address',()=>
  assert.equal(parse('example.org,example.net example.com').length,3)
 })
 test('mirror routes and floating player advertisements',()=>{
- assert(sameSite('9anime.me.ke','9anime.lu'))
+ for(const [from,to] of [['cineb.st','cineb.eu'],['netmirror.live','netmirror.movie'],['ww5-fmovies.com','ww7-fmovies.com'],['9anime.me.ke','9anime.lu']]){
+   assert(sameSite(from,to))
+   assert(!sameSite(from,to+'.example.org'))
+   assert(!sameSite(from,'https://'+to+'@example.net'))
+   assert(!sameSite(from,'http://'+to))
+   assert(!sameSite(from,'unrelated.example.org'))
+ }
  assert(!sameSite('9anime.me.ke','9anime.lu.example.com'))
  assert(!sameSite('example.org','9anime.lu'))
  for(const host of ['qn.zamiaboort.com','pr.snarescarate.com','jh.foxcalqued.cyou'])

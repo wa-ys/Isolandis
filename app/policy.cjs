@@ -22,11 +22,16 @@ function address(raw){
   return u
 }
 const siteKey=u=>getDomain(u.hostname,{allowPrivateDomains:true})||u.hostname
+const mirrors=new Map([
+  ['9anime.me.ke','9anime.lu'],['9anime.or.at','9anime.lu'],
+  ['cineb.st','cineb.eu'],['netmirror.live','netmirror.movie'],
+  ['ww5-fmovies.com','ww7-fmovies.com']
+])
 function sameSite(first,next){
   try{
     const from=siteKey(address(first)),to=siteKey(address(next))
     if(!from||!to)return false
-    return from===to||(['9anime.me.ke','9anime.or.at'].includes(from)&&to==='9anime.lu')
+    return from===to||mirrors.get(from)===to
   }catch{return false}
 }
 function makeEngine(extra=''){
