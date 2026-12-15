@@ -75,12 +75,18 @@ Open **☰ → Protection demo** and switch between Off and On. Both screenshots
 | --- | --- |
 | ![Local demo with overlays](docs/before.png) | ![Local demo with overlays hidden](docs/after.png) |
 
+## Browsing and profiles
+
+- Choose **Add profiles in bulk** in the menu. Paste addresses separated by commas, spaces or new lines, or select a .txt file. Isolandis saves website origins and skips duplicates.
+- To visit multiple sites in one session, select **Browser mode** in the menu and enter an address. The address bar is editable in this mode. Profile visits stay restricted to their site.
+- Open **History** from Home or the floating controls. Recording is opt-in.
+
 ## What gets blocked?
 
 - **Network requests.** The open-source [Ghostery adblocker](https://github.com/ghostery/adblocker) matches bundled rules. Optional [EasyList and EasyPrivacy](https://easylist.to/) network lists can be refreshed or removed locally. No remote filter scripts are executed.
-- **YouTube.** Built-in rules target known ad endpoints, hide selected promotional elements and press visible skip controls during identified ad breaks. YouTube changes its player frequently. Unskippable ads, ads delivered with video content, and creator sponsorships can remain. No promise of ad-free playback.
-- **Pop-ups and redirects.** New windows and cross-site top-level navigation are denied. Subdomains of the same registrable site can navigate. A different domain ending requires a new session. Embedded media may still contact other domains.
-- **Compatibility.** Toggle network filtering in the viewing bar to reload a page with fewer restrictions. The pop-up and permission rules stay in place. The counter includes blocked requests, pop-ups and redirects, not individual ads.
+- **YouTube.** Built-in rules target known ad endpoints, hide selected promotional elements and press visible skip controls during identified ad breaks. The player filter also attempts to mute and seek past marked ads and advance past sponsored Shorts. Feed filtering uses sponsored labels on X, Facebook and Instagram. Labels can vary by language. YouTube changes its player frequently. Unskippable ads, ads delivered with video content, and creator sponsorships can remain. No promise of ad-free playback.
+- **Pop-ups and redirects.** New windows are denied. Cross-site top-level navigation is denied in profile mode. Subdomains of the same registrable site can navigate. A different domain ending requires a new session. Embedded media may still contact other domains.
+- **Compatibility.** Toggle **Ad block** in Browser mode to reload the page with network and on-page ad filtering enabled or disabled. The pop-up and permission rules stay in place. The counter includes blocked requests, pop-ups and redirects, not individual ads.
 
 ## Privacy boundaries
 

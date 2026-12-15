@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
     private val bannerFilter by lazy { assets.open("banner.js").bufferedReader().use { it.readText() } }
-    private val playerFilter by lazy { assets.open("player-filter.js").bufferedReader().use { it.readText() } }
+    private val playerFilter by lazy { assets.open("shield.js").bufferedReader().use { it.readText() } }
     private val videoAdPath = Regex("""(?:^|/)(?:vast|vmap|preroll|midroll|postroll|adtag|video-ads?|ima3|googima)(?:[._-](?:min|v?[0-9]+))?(?:[.](?:xml|json|js|php|mp4|m3u8))?(?:/|$)""",RegexOption.IGNORE_CASE)
     private val blockedHosts = setOf(
         "gidotariesleprous.cfd", "kn4ypy1wovr75kl.cfd", "vinnyvower.cfd",
@@ -946,6 +946,8 @@ class MainActivity : Activity() {
     private fun library(history:Boolean=false){
         if(!history){downloads();return}
         val s=Sheet(if(history)"Watch history" else "My videos")
+        s.dialog.window?.setLayout(-1,-1)
+        s.body.setBackgroundColor(Color.BLACK)
         val rows=vault.rows(history).sortedWith(if(sortKey=="date")compareByDescending {it.getLong("date")} else compareBy {it.getString(sortKey).lowercase()})
         fun refresh(){s.dialog.dismiss();library(history)}
         fun bar(vararg entries:Pair<String,()->Unit>){
@@ -1010,6 +1012,66 @@ class MainActivity : Activity() {
         },700)
     }
 
+    private var importField:EditText?=null
+    private fun bulk(){
+        val sheet=Sheet("Add profiles in bulk")
+        sheet.note("Separate websites with commas, spaces or new lines. Duplicate sites are skipped.")
+        val input=EditText(this).apply {
+            hint="google.com, youtube.com";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
+            gravity=Gravity.TOP;setSingleLine(false);textSize=15f
+        }
+        importField=input
+        sheet.dialog.setOnDismissListener { importField=null }
+        sheet.add(input,dp(140))
+        sheet.add(action("Choose .txt file"){
+            val intent=android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                type="text/plain";addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            }
+            runCatching {startActivityForResult(intent,716)}.onFailure {input.error="No file picker available"}
+        },dp(48))
+        sheet.add(action("Add profiles"){
+            val saved=prefs.getStringSet("library",emptySet()).orEmpty().toMutableSet()
+            val seen=saved.map {originOf(it).lowercase().replace("://www.","://")}.toMutableSet()
+            val before=saved.size
+            input.text.toString().splitToSequence(Regex("""[\s,;|"'<>]+""")).forEach {part->
+                val url=if(part.contains("://"))part.replaceFirst(Regex("^http://",RegexOption.IGNORE_CASE),"https://") else "https://"+part
+                if(validUrl(url)){
+                    val origin="https://"+URI(url).rawAuthority.lowercase()
+                    if(seen.add(origin.replace("://www.","://")))saved.add(origin)
+                }
+            }
+            if(before==saved.size)input.error="No new valid sites"
+            else{
+                prefs.edit().putStringSet("library",saved).apply()
+                sheet.dialog.dismiss();showHome()
+                Toast.makeText(this,"Added "+(saved.size-before)+" profiles",Toast.LENGTH_SHORT).show()
+            }
+        },dp(50))
+    }
+    @Deprecated("Document picker")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode!=716||resultCode!=RESULT_OK)return
+        val uri=data?.data?:return
+        val field=importField?:return
+        if(uri.scheme!="content")return
+        kotlin.concurrent.thread {
+            val text=runCatching {
+                contentResolver.openInputStream(uri)!!.bufferedReader().use {reader->
+                    val out=StringBuilder()
+                    val buf=CharArray(4096)
+                    while(true){
+                        val n=reader.read(buf)
+                        if(n<0)break
+                        require(out.length+n<=1048576)
+                        out.append(buf,0,n)
+                    }
+                    out.toString().removePrefix("\uFEFF")
+                }
+            }.getOrNull()
+            runOnUiThread {if(field===importField)if(text==null)field.error="Choose a smaller text file" else field.setText(text)}
+        }
+    }
     private fun sidebar(){
         val d=android.app.Dialog(this)
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -1029,12 +1091,13 @@ class MainActivity : Activity() {
             },-1,dp(54))
         }
         entry("Add profile"){editSite()}
+        entry("Add profiles in bulk"){bulk()}
         if(prefs.getStringSet("library",emptySet()).orEmpty().isNotEmpty())
             entry(if(managing)"Done" else "Manage profiles"){managing=!managing;showHome()}
         entry("Downloads"){downloads()}
         entry("Transfers"){queueWindow()}
         entry("Watch history"){library(true)}
-        col.addView(label("Open a website",14,"BBBBBB").apply {gravity=Gravity.CENTER_VERTICAL},-1,dp(48))
+        col.addView(label("Browser mode",16,"BBBBBB").apply {gravity=Gravity.CENTER_VERTICAL},-1,dp(48))
         val field=EditText(this).apply {
             setSingleLine()
             hint="Website address"
@@ -1066,7 +1129,7 @@ class MainActivity : Activity() {
                     prefs.edit().putStringSet("library",prefs.getStringSet("library",emptySet()).orEmpty()+origin).apply()
                 }
                 (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(field.windowToken,0)
-                d.dismiss();openProfile(SiteProfile(uri.host,mutableListOf(link)),0)
+                d.dismiss();openProfile(SiteProfile(uri.host,mutableListOf(link)),0,true)
             }
         }
         col.addView(go,-1,dp(52))
@@ -1102,6 +1165,7 @@ class MainActivity : Activity() {
             typeface=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD)
             letterSpacing=.035f;gravity=Gravity.CENTER_VERTICAL
         },LinearLayout.LayoutParams(0,-1,1f))
+        head.addView(label("History",13).apply {remoteFocus();setOnClickListener {library(true)}},dp(62),dp(50))
         head.addView(label(if(managing)"Done" else "↓  Downloads",14).apply {
             remoteFocus()
             setOnClickListener {if(managing){managing=false;showHome()}else downloads()}
@@ -1240,8 +1304,10 @@ class MainActivity : Activity() {
         engine.play()
     }
 
-    private fun openProfile(profile: SiteProfile, index: Int) {
+    private var browsing=false
+    private fun openProfile(profile: SiteProfile, index: Int, browser:Boolean=false) {
         if (activeProfile != null) return
+        browsing=browser
         if (profile.urls.isEmpty() || profile.urls.any { !validUrl(it) }) {
             Toast.makeText(this, "Enter a valid HTTPS address", Toast.LENGTH_LONG).show()
             return
@@ -1269,9 +1335,11 @@ class MainActivity : Activity() {
         webView.settings.allowContentAccess = false
         webView.settings.javaScriptEnabled = true
         monitor(webView)
-        if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)){
-            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView,playerFilter,setOf("*"))
-        }
+        val filtering=java.util.concurrent.atomic.AtomicBoolean(true)
+        val address=EditText(this)
+        val supportsScript=androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+        fun register()=if(supportsScript)androidx.webkit.WebViewCompat.addDocumentStartJavaScript(webView,playerFilter,setOf("*")) else null
+        var script=register()
         webView.settings.domStorageEnabled = visit!=null
         webView.settings.mediaPlaybackRequiresUserGesture = false
         webView.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -1296,14 +1364,14 @@ class MainActivity : Activity() {
                 val u = request?.url ?: return null
                 val host = u.host?.lowercase() ?: return null
                 val full = u.toString().lowercase()
-                if (!request.isForMainFrame && videoAdPath.containsMatchIn(u.path.orEmpty())) {
+                if (filtering.get() && !request.isForMainFrame && videoAdPath.containsMatchIn(u.path.orEmpty())) {
                     if (u.path.orEmpty().endsWith(".js",true)) {
                         return WebResourceResponse("application/javascript","UTF-8",204,"No Content",emptyMap(),null)
                     }
                     return WebResourceResponse("application/xml","UTF-8",
                         "<VAST version=\"3.0\"></VAST>".byteInputStream())
                 }
-                if (isAdHost(host) || blockedMarkers.any { full.contains(it) }) {
+                if (filtering.get() && (isAdHost(host) || blockedMarkers.any { full.contains(it) })) {
                     return WebResourceResponse("text/plain", "UTF-8", 204, "No Content", emptyMap(), null)
                 }
                 if(u.path.orEmpty().substringAfterLast('.').lowercase() in listOf("mp4","m4v","webm","m3u8")&&u.scheme=="https"){
@@ -1321,13 +1389,13 @@ class MainActivity : Activity() {
             }
 
             override fun onPageStarted(view:WebView,url:String,icon:android.graphics.Bitmap?){
-                if(view===webView){sources.clear();lastHistory=""}
+                if(view===webView){sources.clear();lastHistory="";if(browser)address.setText(url)}
             }
             override fun onPageCommitVisible(view:WebView,url:String) {
-                if(view===webView && activeProfile!=null) view.evaluateJavascript(playerFilter+"\n"+bannerFilter,null)
+                if(filtering.get() && view===webView && activeProfile!=null) view.evaluateJavascript(playerFilter+"\n"+bannerFilter,null)
             }
             override fun onPageFinished(view:WebView,url:String) {
-                if(view===webView && activeProfile!=null) view.evaluateJavascript(bannerFilter,null)
+                if(filtering.get() && view===webView && activeProfile!=null) view.evaluateJavascript(bannerFilter,null)
             }
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
@@ -1360,7 +1428,33 @@ class MainActivity : Activity() {
                 return false
             }
         }
-        page.addView(webView, FrameLayout.LayoutParams(-1,-1))
+        page.addView(webView, FrameLayout.LayoutParams(-1,-1).apply {if(browser)topMargin=dp(44)})
+        if(browser){
+            val bar=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;setBackgroundColor(shade("141414"))}
+            address.apply {
+                setSingleLine();setTextColor(Color.WHITE);textSize=13f;setSelectAllOnFocus(true)
+                imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_GO
+                setOnEditorActionListener {_,_,_->
+                    val raw=text.toString().trim()
+                    val link=if(raw.contains("://"))raw else "https://"+raw
+                    if(validUrl(link)){webView.loadUrl(link);webView.requestFocus()}else error="Use HTTPS"
+                    true
+                }
+            }
+            bar.addView(address,LinearLayout.LayoutParams(0,-1,1f))
+            bar.addView(label("Ad block on",13,"7BF2D4").apply {
+                remoteFocus()
+                setOnClickListener {
+                    val on=!filtering.get()
+                    filtering.set(on)
+                    script?.remove();script=if(on)register() else null
+                    text=if(on)"Ad block on" else "Ad block off"
+                    setTextColor(if(on)shade("7BF2D4") else Color.LTGRAY)
+                    webView.reload()
+                }
+            },dp(98),-1)
+            page.addView(bar,-1,dp(44))
+        }
         root.addView(page)
         homeButton=dot(root)
         installPointer()
@@ -1401,6 +1495,7 @@ class MainActivity : Activity() {
     private fun isAllowedMainFrame(raw: String): Boolean {
         if (!validUrl(raw)) return false
         val p = activeProfile ?: return false
+        if(browsing)return true
         val host = try { URI(raw).host?.lowercase() ?: return false } catch (_: Exception) { return false }
         val approved = p.urls.mapNotNull {
             try { URI(it).host?.lowercase() } catch (_: Exception) { null }

@@ -94,11 +94,14 @@ function site(j){
 }
 async function list(history=false,group=null,queue=false){
  const refresh=()=>list(history,group,queue)
- const step=show(history?'Watch history':queue?'Transfers':group||'Downloads',history?'':queue?'downloads transfers':'downloads'),data=await api('list')
+ const step=show(history?'Watch history':queue?'Transfers':group||'Downloads',history?'downloads':queue?'downloads transfers':'downloads'),data=await api('list')
  if(gen!==step)return
  const tabs=el('div');tabs.className='buttons'
  let search
- if(history)btn('↓ Downloads',()=>list(),tabs)
+ if(history){
+   btn('↓ Downloads',()=>list(),tabs)
+   search=el('input',null,box);search.placeholder='Search history';search.type='search'
+ }
  else{
    if(group||queue)btn('← All profiles',()=>list(),tabs)
    if(!queue)btn('Transfers',()=>list(false,null,true),tabs)
@@ -196,6 +199,7 @@ async function list(history=false,group=null,queue=false){
 }
 document.querySelector('#offline').onclick=()=>list()
 document.querySelector('#down').onclick=()=>{drawer.close();list()}
+document.querySelector('#quickHistory').onclick=()=>list(true)
 document.querySelector('#recent').onclick=()=>{drawer.close();list(true)}
 document.querySelector('#transfers').onclick=()=>{drawer.close();list(false,null,true)}
 window.isle.progress(pct=>document.querySelector('#offline').textContent='↓  Downloads'+(pct==null?'':' · '+pct+'%'))

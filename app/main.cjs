@@ -7,7 +7,7 @@ const file=name=>path.join(app.getPath('userData'),name)
 const read=(name,fallback)=>{try{return fs.readFileSync(file(name),'utf8')}catch{return fallback}}
 let win,guest,engine,sites=[],counter,first,current,problem='',enabled=true,expanded=false
 const iconFor=require('./icons.cjs')
-let currentProfile
+let browser=false,currentProfile
 function profile(obj){
   const u=address(typeof obj==='string'?obj:obj.url)
   const id=obj.id||randomUUID()
@@ -15,7 +15,7 @@ function profile(obj){
 }
 function report(){
   if(!win||win.isDestroyed())return
-  win.webContents.send('state',{sites,active:!!guest,current,counter,problem,enabled,expanded,extended:fs.existsSync(file('lists.txt'))})
+  win.webContents.send('state',{browser,sites,active:!!guest,current,counter,problem,enabled,expanded,extended:fs.existsSync(file('lists.txt'))})
 }
 let media,orb,pos,covered=false,menuOpen=false
 function place(){
@@ -24,7 +24,7 @@ function place(){
  if(menuOpen){orb.setBounds({x:0,y:0,width:w,height:h});return}
  pos??={x:w-72,y:h-78}
  pos.x=Math.round(Math.max(0,Math.min(w-48,pos.x)))
- pos.y=Math.round(Math.max(expanded?0:74,Math.min(h-48,pos.y)))
+ pos.y=Math.round(Math.max(expanded?0:36,Math.min(h-48,pos.y)))
  orb.setBounds({...pos,width:48,height:48})
 }
 function cover(value){
@@ -50,7 +50,7 @@ function fit(){
  orb?.setVisible(!covered&&!expanded&&!win.isFullScreen())
  place()
   if(!guest)return
-  const [width,height]=win.getContentSize(),y=expanded?0:74
+  const [width,height]=win.getContentSize(),y=expanded?0:36
   guest.setBounds({x:0,y,width,height:Math.max(0,height-y)})
 }
 let ticker,quitting=false
@@ -77,22 +77,27 @@ function closeSite(){
   if(win.isFullScreen())win.setFullScreen(false)
   report()
 }
-function openSite(raw){
+function configureShield(ses){
+  if(ses.shieldId)ses.unregisterPreloadScript(ses.shieldId)
+  ses.shieldId=enabled?ses.registerPreloadScript({type:'frame',filePath:path.join(__dirname,'lookup','shield.js')}):null
+}
+function openSite(raw,browse=false){
   currentProfile=typeof raw==='object'?sites.find(p=>p.id===raw.id):null
   const url=address(currentProfile?.url||raw).href
   engine??=makeEngine(read('lists.txt',''))
   closeSite()
   counter={popup:0,request:0,redirect:0}
-  first=current=url;enabled=true;problem=''
+  browser=browse;first=current=url;enabled=true;problem=''
   const ses=session.fromPartition('isle-'+randomUUID(),{cache:false})
-  ses.setPermissionCheckHandler(()=>false)
-  ses.setPermissionRequestHandler((_,__,cb)=>cb(false))
+  configureShield(ses)
+  ses.setPermissionCheckHandler((wc,p)=>wc===guest?.webContents&&p==='fullscreen')
+  ses.setPermissionRequestHandler((wc,p,cb)=>cb(wc===guest?.webContents&&p==='fullscreen'))
   ses.setDevicePermissionHandler(()=>false)
   ses.setDisplayMediaRequestHandler((_,cb)=>cb({}))
   ses.on('will-download',e=>e.preventDefault())
   const view=new WebContentsView({webPreferences:{
     session:ses,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,
-    webviewTag:false,navigateOnDragDrop:false,preload:path.join(__dirname,'guest.cjs')
+    webviewTag:false,navigateOnDragDrop:false
   }})
   guest=view
   const wc=view.webContents
@@ -110,7 +115,7 @@ function openSite(raw){
     if(/\.(mp4|m4v|webm|m3u8)(\?|$)/i.test(req.url)||/^video\/(mp4|webm)|mpegurl/i.test(type))found(req.url,'Original',/mpegurl/i.test(type))
   })
   wc.on('did-start-navigation',(_,details)=>{if(guest===view&&details.isMainFrame)media.sources.clear()})
-  wc.on('did-navigate-in-page',(_,target,main)=>{if(guest===view&&main)current=target})
+  wc.on('did-navigate-in-page',(_,target,main)=>{if(guest===view&&main){current=target;report()}})
   wc.on('media-started-playing',()=>{if(guest===view)try{media.remember(entry())}catch{}})
   let pending
   const count=k=>{
@@ -120,10 +125,10 @@ function openSite(raw){
   }
   wc.setWindowOpenHandler(()=>{count('popup');return {action:'deny'}})
   wc.on('will-attach-webview',e=>e.preventDefault())
-  wc.on('will-navigate',(e,target)=>{if(!sameSite(url,target)){e.preventDefault();count('redirect')}})
+  wc.on('will-navigate',(e,target)=>{if(!sameSite(browser?target:url,target)){e.preventDefault();count('redirect')}})
   ses.webRequest.onBeforeRequest((req,cb)=>{
     let reason=''
-    try{reason=decide(url,req,engine)}catch{reason='request'}
+    try{reason=decide(browser?(req.resourceType==='mainFrame'?req.url:current):url,req,engine)}catch{reason='request'}
     if(reason==='request'&&!enabled&&req.url.startsWith('https://'))reason=''
     cb({cancel:!!reason})
     if(reason)count(reason)
@@ -131,8 +136,8 @@ function openSite(raw){
   wc.on('did-navigate',(_,target)=>{if(guest===view){current=target;problem='';report()}})
   wc.on('did-fail-load',(_,code,desc,failedUrl,main)=>{if(guest===view&&main&&code!==-3){problem='Cannot load this page · '+desc;report()}})
   wc.on('render-process-gone',()=>{if(guest===view){closeSite();problem='Page closed. Try opening it again.';report()}})
-  wc.on('enter-html-full-screen',()=>{if(guest===view){expanded=true;fit()}})
-  wc.on('leave-html-full-screen',()=>{if(guest===view){expanded=false;fit()}})
+  wc.on('enter-html-full-screen',()=>{if(guest===view){expanded=true;win.setFullScreen(true);fit()}})
+  wc.on('leave-html-full-screen',()=>{if(guest===view){expanded=false;win.setFullScreen(false);fit()}})
   wc.on('before-input-event',(e,key)=>{
     if(key.type==='keyDown'&&(key.meta||key.control)&&key.key.toLowerCase()==='w'){e.preventDefault();closeSite()}
   })
@@ -216,7 +221,24 @@ ipcMain.handle('control',async(e,action,value)=>{
       case 'close':closeSite();break
       case 'reload':guest?.webContents.reload();break
       case 'back':guest?.webContents.navigationHistory.goBack();break
-      case 'toggle':enabled=!enabled;guest?.webContents.reload();break
+      case 'toggle':if(guest){enabled=!enabled;configureShield(guest.webContents.session);guest.webContents.reload()}break
+      case 'browse':openSite(value,true);break
+      case 'go':if(browser&&guest)guest.webContents.loadURL(address(value).href).catch(()=>{});break
+      case 'bulk':{
+        if(typeof value!=='string'||value.length>1048576)return false
+        const seen=new Set(sites.map(p=>p.url.replace('://www.','://')))
+        const added=[]
+        for(const part of value.split(/[\s,;|"'<>]+/)){
+          if(!part)continue
+          try{
+            const p=profile(part.replace(/^http:\/\//i,'https://'))
+            const key=p.url.replace('://www.','://')
+            if(!seen.has(key)&&/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(address(p.url).hostname)){added.push(p);seen.add(key)}
+          }catch{}
+        }
+        if(added.length){fs.writeFileSync(file('library.json'),JSON.stringify([...sites,...added]));sites=sites.concat(added);report()}
+        return added.length
+      }
       case 'update':await update();break
       case 'clearLists':fs.rmSync(file('lists.txt'),{force:true});engine=makeEngine();break
       case 'state':break

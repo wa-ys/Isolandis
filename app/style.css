@@ -201,3 +201,14 @@ main:has(#library:not([hidden])){padding:0}
 #shelf.downloads .line h2{color:#fff}
 #shelf.downloads:not(.transfers){width:100vw;height:100vh;max-width:100vw;max-height:100vh;border:0;border-radius:0;padding-inline:max(26px,calc((100vw - 860px)/2))}
 #shelf.transfers{height:auto;min-height:290px}
+#tools{height:36px;min-height:0;padding:3px 10px;gap:5px;background:#0c1116}
+#tools button,#tools input{height:29px;min-height:0;border-radius:6px;font-size:12px;padding:3px 9px;gap:6px}
+#tools svg,#tools i{height:14px;width:14px}
+#tools #stats,#domain{font-size:12px}
+#addressBar{flex:3}#addressBar[hidden]{display:none}#addressBar input{width:100%}
+.shortcuts{display:flex;align-items:center;gap:12px}
+#quickHistory{color:white;background:none;border:none}
+#quickHistory:hover,#offline:hover,#drawer button:hover{background:#282828}
+#importer textarea{resize:vertical;min-height:180px;width:100%;background:#161616;color:white;padding:16px;border-radius:10px;font:inherit}
+#importer input{margin:15px 0}
+#shelf .sgrid>div:hover{background:#202020}

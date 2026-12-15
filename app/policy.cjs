@@ -4,6 +4,8 @@ const rules=[
   'doubleclick.net','googlesyndication.com','googleadservices.com','imasdk.googleapis.com',
   'adnxs.com','adservice.google.com','popads.net','popcash.net','adsterra.com',
   'exoclick.com','taboola.com','outbrain.com','scorecardresearch.com','google-analytics.com',
+  'ads-twitter.com','ads-api.twitter.com','ads-api.x.com','ads.facebook.com','an.facebook.com','ad.doubleclick.net',
+  'adservice.google.ae','adroll.com','adsafeprotected.com','teads.tv','popunder.net','propellerads.com','mgid.com','adnxs-simple.com','adcolony.com','pubmatic.com','rubiconproject.com','openx.net','moatads.com','smartadserver.com',
   'adform.net','criteo.com','adsrvr.org','amazon-adsystem.com','ads.pubmatic.com'
 ].map(host=>'||'+host+'^').concat([
   '||youtube.com/api/stats/ads','||youtube.com/pagead/','||youtube.com/ptracking',

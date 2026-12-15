@@ -5,8 +5,8 @@
 <title>Isolandis</title><link rel="stylesheet" href="style.css"><script src="ui.js" defer></script>
 </head><body>
 <header id="nav"><div class="wrap bar"><div class="brand"><button id="hamburger" aria-label="Menu">☰</button> ISOLANDIS</div>
-<button id="offline">↓ &nbsp; Downloads</button></div></header>
-<header id="tools" hidden><button id="close"><i data-i="layout-grid"></i>Library</button><button id="back" aria-label="Back"><i data-i="arrow-left"></i></button><button id="reload" aria-label="Reload"><i data-i="refresh-cw"></i></button><div id="domain"></div><span id="stats"></span><button id="toggle" title="Toggle network filtering and reload"><i data-i="shield-check"></i><span>Filtering on</span></button></header>
+<div class="shortcuts"><button id="quickHistory">History</button><button id="offline">↓ &nbsp; Downloads</button></div></div></header>
+<header id="tools" hidden><button id="close"><i data-i="layout-grid"></i>Library</button><button id="back" aria-label="Back"><i data-i="arrow-left"></i></button><button id="reload" aria-label="Reload"><i data-i="refresh-cw"></i></button><form id="addressBar" hidden><input id="location" aria-label="Browser address" required></form><div id="domain"></div><span id="stats"></span><button id="toggle" title="Toggle ad blocking and reload"><i data-i="shield-check"></i><span>Filtering on</span></button></header>
 <main class="wrap">
 <section id="library">
 <div class="picker"><h1 id="who">Who’s watching?</h1><span id="count" hidden></span>
@@ -31,9 +31,11 @@
 <article><i data-i="monitor-play"></i><div><h3>YouTube filtering</h3><p>Known ad requests and sponsored slots are filtered. Visible skip controls are pressed when available. Some ads may still play. This app does not provide licensed DRM modules.</p></div></article>
 </div></section></main>
 <dialog><form id="save"><h2>Add profile</h2><p>Enter a URL to save the main site and use its icon.</p><input id="savedUrl" placeholder="Website address" required aria-label="Address to save" autocomplete="off"><input id="nickname" placeholder="Profile name (optional)" maxlength="36" aria-label="Profile name" autocomplete="off"><div class="buttons"><button type="button" id="remove">Remove</button><button type="button" id="cancel">Cancel</button><button class="primary">Save profile</button></div><output></output></form></dialog>
+<dialog id="importer"><h2>Add profiles in bulk</h2><p>Paste sites separated by spaces, commas or new lines, or open a text file. Duplicate sites are skipped.</p><textarea id="links" aria-label="Website list" placeholder="google.com, youtube.com, amazon.com"></textarea><input id="txt" type="file" accept=".txt,text/plain"><output id="importStatus"></output><div class="buttons"><button id="exitBulk">Cancel</button><button class="primary" id="importSites">Add profiles</button></div></dialog>
 <div role="status" id="toast" hidden></div><dialog id="shelf"></dialog><script src="shelf.js" defer></script><dialog id="drawer"><div class="line"><h2>Menu</h2><button id="shut" aria-label="Close menu">✕</button></div><nav><button data-page="library" class="on"><i data-i="layout-grid"></i>Library</button><button data-page="demo"><i data-i="panels-left-right"></i>Protection demo</button><button data-page="privacy"><i data-i="shield-check"></i>Privacy</button></nav>
 <button id="newProfile">Add profile</button>
 <button id="manage">Manage profiles</button>
+<button id="browser">Browser mode</button><button id="bulk">Add profiles in bulk</button>
 <button id="down">Downloads</button><button id="transfers">Transfers</button><button id="recent">Watch history</button>
 <hr><h3>Open a website</h3><form id="open"><i data-i="link-2"></i><input id="url" aria-label="Website address" placeholder="Paste a website address" autocomplete="off" spellcheck="false" required><button class="primary">Open site<i data-i="arrow-up-right"></i></button></form>
 <label><input id="remember" type="checkbox">Save this site to my library</label></dialog></body></html>
