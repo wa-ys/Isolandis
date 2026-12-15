@@ -725,17 +725,16 @@ class MainActivity : Activity() {
     }
     private val thumbs=java.util.concurrent.Executors.newSingleThreadExecutor()
     private fun preview(file:java.io.File,view:ImageView){
-        val path=java.io.File(cacheDir,file.name+".jpg")
+        val path=java.io.File(cacheDir,file.name+".preview.jpg")
         thumbs.execute {
             if(isDestroyed)return@execute
             val image=runCatching {
-                if(path.exists())android.graphics.BitmapFactory.decodeFile(path.path)
-                else {
+                android.graphics.BitmapFactory.decodeFile(path.path) ?: run {
                     val reader=android.media.MediaMetadataRetriever()
                     try{
                         reader.setDataSource(file.path)
                         val frame=if(android.os.Build.VERSION.SDK_INT>=27)
-                            reader.getScaledFrameAtTime(1000000,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,320,180)
+                            reader.getScaledFrameAtTime(((reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?:10000L)*100L).coerceAtMost(60000000L),android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,320,180)
                         else reader.frameAtTime
                         frame?.let {
                             val small=android.graphics.Bitmap.createScaledBitmap(it,320,180,true)
@@ -751,11 +750,26 @@ class MainActivity : Activity() {
     private var coverCallback:((android.graphics.Bitmap?)->Unit)?=null
     private fun groups()=prefs.all.filterKeys {it.startsWith("collection:")}.mapValues {org.json.JSONObject(it.value as String)}
     private fun coverFile(id:String)=java.io.File(filesDir,id.removePrefix("collection:")+".jpg")
-    private fun groupEditor(key:String?,done:()->Unit){
+    private fun librarySheet(title:String):Sheet{
+        val s=Sheet(title)
+        s.body.background=panel("191919","111111",20)
+        s.body.setOnHierarchyChangeListener(object:android.view.ViewGroup.OnHierarchyChangeListener{
+            override fun onChildViewRemoved(parent:View?,child:View?){}
+            override fun onChildViewAdded(parent:View?,child:View?){
+                if(child is TextView&&child !is EditText&&child.isClickable){
+                    val primary=child.text.toString().startsWith("Save ")
+                    child.setTextColor(if(primary)Color.BLACK else if(child.text.toString().startsWith("Delete"))shade("FF6873") else Color.WHITE)
+                    child.background=if(primary)panel("FFFFFF","EDEDED",7) else panel("292929","242424",7)
+                }
+            }
+        })
+        return s
+    }
+    private fun groupEditor(key:String?,initial:String?=null,done:()->Unit){
         val saved=groups()
         val id=key?:"collection:"+java.util.UUID.randomUUID()
         val current=saved[id]
-        val sheet=Sheet(if(current==null)"New group" else "Edit group")
+        val sheet=librarySheet(if(current==null)"New group" else "Edit group")
         val name=EditText(this).apply {
             setSingleLine();hint="Group name";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
             setText(current?.optString("name").orEmpty())
@@ -764,7 +778,8 @@ class MainActivity : Activity() {
         var photo:android.graphics.Bitmap?=null
         val preview=ImageView(this).apply {
             scaleType=ImageView.ScaleType.CENTER_CROP
-            if(coverFile(id).exists())setImageURI(android.net.Uri.fromFile(coverFile(id))) else visibility=View.GONE
+            val art=android.graphics.BitmapFactory.decodeFile(coverFile(id).path)
+            if(art!=null)setImageBitmap(art) else visibility=View.GONE
         }
         sheet.add(preview,dp(130))
         val pick=action("Choose cover from gallery"){
@@ -780,6 +795,7 @@ class MainActivity : Activity() {
         }
         sheet.dialog.setOnDismissListener {coverCallback=null}
         val selected=current?.optString("items").orEmpty().split(",").filter {it.isNotEmpty()}.toMutableSet()
+        if(initial!=null)selected.add(initial)
         sheet.note("Select videos. Originals stay in their site profiles.")
         val choices=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
         for(j in vault.rows(false).filter {vault.status(it)=="Ready"}.sortedBy {it.getString("title")}){
@@ -795,7 +811,9 @@ class MainActivity : Activity() {
             val title=name.text.toString().trim().take(64)
             if(title.isEmpty()||saved.any {it.key!=id&&it.value.optString("name").equals(title,true)})name.error="Enter a unique group name"
             else{
-                val ok=runCatching {photo?.let {bmp->coverFile(id).outputStream().use {check(bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,it))}}}.isSuccess
+                val ok=runCatching {photo?.let {bmp->val pending=java.io.File(filesDir,"$id.tmp")
+                    pending.outputStream().use {out->check(bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG,85,out));out.fd.sync()}
+                    check(pending.renameTo(coverFile(id)))}}.isSuccess
                 if(!ok)name.error="Could not save cover"
                 else{
                     prefs.edit().putString(id,org.json.JSONObject().put("name",title).put("items",selected.joinToString(",")).toString()).apply()
@@ -839,7 +857,7 @@ class MainActivity : Activity() {
             val p=j.getString("profile")
             return if(p.lowercase() in setOf("youtube","youtube.com","www.youtube.com","m.youtube.com"))"YouTube" else p
         }
-        val title=textView("Downloads",23).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD}
+        val title=textView("Downloads",26).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD}
         top.addView(title,weight())
         val search=EditText(this).apply {
             setSingleLine();hint="Search downloads";setHintTextColor(shade("959595"));setTextColor(Color.WHITE)
@@ -857,10 +875,12 @@ class MainActivity : Activity() {
         val tools=header()
         val sort=textView("",14,"D6D6D6").apply {remoteFocus()}
         tools.addView(sort,weight())
-        var editing=false
-        val edit=label("Edit",14).apply {remoteFocus()}
-        tools.addView(label("Transfers",14,"55A6FF").apply {remoteFocus();setOnClickListener{d.dismiss();queueWindow()}},dp(90),-1)
-        tools.addView(edit,dp(62),-1)
+        var bySite=false
+        val edit=label("+ New group",14).apply {remoteFocus()}
+        val mode=label("Sites",14,"DDDDDD").apply {remoteFocus()}
+        tools.addView(mode,dp(64),-1)
+        tools.addView(label("Transfers",14,"DDDDDD").apply {remoteFocus();setOnClickListener{d.dismiss();queueWindow()}},dp(80),-1)
+        tools.addView(edit,dp(100),-1)
         page.addView(tools,-1,dp(46))
         val content=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(13),0,dp(10),dp(18))}
         val scroll=ScrollView(this).apply {addView(content)}
@@ -891,17 +911,23 @@ class MainActivity : Activity() {
             val chosen=custom[collection]
             val membership=chosen?.optString("items")?.split(",")?.toSet()
             title.text=groupKey?.let{"‹  $it"}?:"Downloads"
-            edit.visibility=if(groupKey==null)View.GONE else View.VISIBLE
-            edit.text=if(editing)"Done" else "Edit"
-            sort.text="Sort by "+sortKey+"   ▾"
+            mode.text=if(bySite)"Library" else "Sites"
+            mode.visibility=if(groupKey==null)View.VISIBLE else View.GONE
+            edit.text=if(chosen!=null)"Edit group" else "+ New group"
+            sort.text=sortKey.replaceFirstChar {it.uppercase()}+"  ▾"
             content.removeAllViews()
             val q=search.text.toString().trim()
             val allVideos=vault.rows(false)
             val list=allVideos.filter {(membership?.contains(it.getString("id"))?:(groupKey==null||groupOf(it)==groupKey))&&(it.getString("title").contains(q,true)||groupOf(it).contains(q,true))}
                 .sortedWith(if(sortKey=="date")compareByDescending {it.getLong("date")} else compareBy {it.getString(sortKey).lowercase()})
-            val format=java.text.SimpleDateFormat("MMM d, yyyy",java.util.Locale.getDefault())
-            if(groupKey==null){
-                content.addView(action("+  New group"){groupEditor(null){render()}},-1,dp(46))
+            val grouped=custom.values.flatMap {it.optString("items").split(",")}.toSet()
+            val width=minOf(dp(190),(resources.displayMetrics.widthPixels*.318f).toInt())
+            fun section(name:String){
+                val h=textView(name,17).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD}
+                content.addView(h,-1,dp(42))
+            }
+            if(groupKey==null&&!bySite&&custom.isNotEmpty()){
+                section("My groups")
                 for((id,g) in custom.entries.sortedBy {it.value.optString("name")}){
                     val name=g.getString("name")
                     val ids=g.optString("items").split(",").toSet()
@@ -911,17 +937,21 @@ class MainActivity : Activity() {
                     val art=ImageView(this).apply {
                         scaleType=ImageView.ScaleType.CENTER_CROP
                         background=panel("20242A","14171B",6);clipToOutline=true
-                        if(coverFile(id).exists())setImageURI(android.net.Uri.fromFile(coverFile(id)))
-                        else {setImageResource(R.drawable.quick_library);items.firstOrNull()?.let {preview(vault.file(it),this)}}
+                        val art=android.graphics.BitmapFactory.decodeFile(coverFile(id).path)
+                        if(art!=null)setImageBitmap(art)
+                        else {setImageResource(R.drawable.brand);items.firstOrNull {vault.file(it).length()>0}?.let {preview(vault.file(it),this)}}
                     }
-                    row.addView(art,dp(100),dp(60))
+                    row.addView(art,width,width*9/16)
                     val words=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),0,0,0)}
-                    words.addView(textView(name,17));words.addView(textView("My group · "+items.size,13,"AFAFAF"))
+                    words.addView(textView(name,17));words.addView(textView(items.size.toString()+(if(items.size==1)" video" else " videos")+"  |  "+android.text.format.Formatter.formatShortFileSize(this,items.sumOf {vault.file(it).length()}),13,"AFAFAF"))
                     row.addView(words,weight())
-                    row.addView(label("Edit",14,"55A6FF").apply {remoteFocus();setOnClickListener {groupEditor(id){render()}}},dp(48),-1)
+                    row.addView(label("›",26).apply {contentDescription="Open group"},dp(42),-1)
+                    row.setOnLongClickListener {groupEditor(id){render()};true}
                     row.setOnClickListener {collection=id;groupKey=name;search.setText("");scroll.scrollTo(0,0)}
-                    content.addView(row,-1,dp(84))
+                    content.addView(row,-1,maxOf(dp(76),width*9/16+dp(12)))
                 }
+            }
+            if(groupKey==null&&bySite){
                 for((name,items) in list.groupBy {groupOf(it)}){
                     val row=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;remoteFocus()}
                     val poster=ImageView(this).apply {
@@ -946,53 +976,82 @@ class MainActivity : Activity() {
                     row.setOnClickListener {groupKey=name;search.setText("");scroll.scrollTo(0,0)}
                     content.addView(row,-1,dp(84))
                 }
-            }else for(j in list){
+            }else {
+              val shown=if(groupKey==null&&q.isEmpty())list.filterNot {it.getString("id") in grouped} else list
+              if(groupKey==null&&shown.isNotEmpty())section(if(q.isNotEmpty())"Results" else "Videos")
+              for(j in shown){
                 val row=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;remoteFocus()}
-                val ready=vault.status(j)=="Ready"
-                val busy=vault.active(j)
                 val f=vault.file(j)
+                val missing=vault.status(j)=="Ready"&&f.length()==0L
+                val ready=vault.status(j)=="Ready"&&!missing
+                val busy=vault.active(j)
                 val poster=ImageView(this).apply {
                     background=panel("21262B","101319",5);clipToOutline=true
                     scaleType=ImageView.ScaleType.CENTER_CROP
                     setImageResource(R.drawable.quick_library)
                 }
-                val width=minOf(dp(155),resources.displayMetrics.widthPixels/3)
-                row.addView(poster,width,width*9/16)
-                if(ready)preview(f,poster)
+                val tile=FrameLayout(this)
+                row.addView(tile,width,width*9/16)
+                tile.addView(poster,-1,-1)
+                if(ready){
+                    poster.setImageResource(R.drawable.brand)
+                    preview(f,poster)
+                    val play=label("▶",14).apply {
+                        background=android.graphics.drawable.GradientDrawable().apply {shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(0x88000000.toInt())}
+                        setPadding(dp(2),0,0,0)
+                    }
+                    tile.addView(play,FrameLayout.LayoutParams(dp(32),dp(32),Gravity.CENTER))
+                }
                 val words=LinearLayout(this).apply {
                     orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL
                     setPadding(dp(10),0,0,0)
                 }
-                words.addView(textView(j.getString("title").replace(Regex("(?i)[.](mp4|webm|m4v)$"),"").replaceFirstChar {it.uppercase()},14).apply {setSingleLine(false);maxLines=2})
-                val meta=textView(if(ready)android.text.format.Formatter.formatShortFileSize(this,f.length())+"  ·  "+j.getString("label") else vault.status(j),11,"B7B7B7")
+                words.addView(textView(j.getString("title").replace(Regex("(?i)[.](mp4|webm|m4v)$"),""),15).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD;setSingleLine(false);maxLines=2})
+                val meta=textView(if(missing)"File unavailable" else if(ready)j.getString("label")+"  |  "+android.text.format.Formatter.formatShortFileSize(this,f.length()) else vault.status(j),13,"ABABAB")
                 words.addView(meta)
-                words.addView(textView(format.format(java.util.Date(j.getLong("date"))),11,"999999"))
+                if(groupKey==null)words.addView(textView(groupOf(j),11,"999999"))
                 if(busy)active.add(j to meta)
                 row.addView(words,weight())
-                fun activate(){
-                    when{
-                        editing&&!busy->{
-                            val confirm=Sheet("Edit video")
+                fun options(){
+                            val confirm=librarySheet("Manage video")
+                            if(ready){
+                                val vid=j.getString("id")
+                                confirm.option("+  New group"){groupEditor(null,vid){render()}}
+                                for((key,g) in custom){
+                                    val ids=g.optString("items").split(",").filter {it.isNotEmpty()}.toMutableSet()
+                                    val inside=vid in ids
+                                    confirm.option((if(inside)"Remove from " else "Add to ")+g.getString("name")){
+                                        if(inside)ids.remove(vid) else ids.add(vid)
+                                        prefs.edit().putString(key,g.put("items",ids.joinToString(",")).toString()).apply()
+                                        render()
+                                    }
+                                }
+                            }
                             if(ready){
                                 val input=EditText(this@MainActivity).apply {setText(j.getString("title"));setTextColor(Color.WHITE);setSingleLine()}
                                 confirm.add(input,dp(54))
                                 confirm.option("Save title"){vault.rename(j,input.text.toString());render()}
                             }
-                            confirm.note(j.getString("title"))
-                            confirm.option("Delete from device"){Sheet("Delete video?").option("Delete permanently"){vault.remove(j);java.io.File(cacheDir,f.name+".jpg").delete();render()}}
-                        }
+                            if(!ready)confirm.note(j.getString("title"))
+                            confirm.option("Delete from device"){Sheet("Delete video?").option("Delete permanently"){vault.remove(j);java.io.File(cacheDir,f.name+".preview.jpg").delete();render()}}
+                }
+                fun activate(){
+                    when{
+                        missing->options()
                         busy->vault.pause(j)
                         ready->{d.dismiss();stopPlayer();showHome();play(android.net.Uri.fromFile(f).toString())}
                         else->{vault.start(j);trackTransfers();render();page.removeCallbacks(tick);page.postDelayed(tick,800)}
                     }
                 }
-                val image=when{editing&&!busy->R.drawable.quick_close;busy->R.drawable.quick_pause;ready->R.drawable.quick_ready;else->R.drawable.quick_download}
-                val desc=when{editing&&!busy->"Edit video";busy->"Pause";ready->"Play";else->"Resume"}
-                if(editing&&!busy)row.addView(action("Edit"){activate()},dp(52),dp(40)) else row.addView(icon(image,desc,"3694FF"){activate()},dp(46),dp(46))
+                if(missing)row.addView(label("⋮",22).apply {remoteFocus();setOnClickListener {options()}},dp(44),dp(46))
+                else if(ready)row.addView(icon(R.drawable.quick_ready,"Manage video","FFFFFF"){options()},dp(44),dp(46))
+                else row.addView(icon(if(busy)R.drawable.quick_pause else R.drawable.quick_download,if(busy)"Pause" else "Resume","FFFFFF"){activate()},dp(44),dp(46))
                 row.setOnClickListener {activate()}
-                content.addView(row,-1,maxOf(dp(86),width*9/16+dp(12)))
+                if(!busy)row.setOnLongClickListener {options();true}
+                content.addView(row,-1,maxOf(dp(80),width*9/16+dp(12)))
+              }
             }
-            if(list.isEmpty())content.addView(label(if(q.isEmpty())"Your downloaded videos will appear here." else "No matching videos",15,"BEBEBE"),-1,dp(140))
+            if(list.isEmpty()&&(custom.isEmpty()||groupKey!=null||bySite))content.addView(label(if(q.isEmpty())"Your downloaded videos will appear here." else "No matching videos",15,"BEBEBE"),-1,dp(140))
             val more=label("Find something to download",14).apply {
                 background=panel("303030","292929",4)
                 setPadding(dp(15),0,dp(15),0)
@@ -1015,7 +1074,7 @@ class MainActivity : Activity() {
             if(active.isNotEmpty())page.postDelayed(tick,800)
         }
         fun up(){
-            collection=null;groupKey=null;editing=false;search.setText("");scroll.scrollTo(0,0)
+            collection=null;groupKey=null;search.setText("");scroll.scrollTo(0,0)
         }
         title.setOnClickListener {if(groupKey!=null)up()}
         d.setOnKeyListener {_,code,event->
@@ -1028,7 +1087,8 @@ class MainActivity : Activity() {
             val sheet=Sheet("Sort downloads")
             for(k in listOf("date","profile","title"))sheet.option(k.replaceFirstChar {it.uppercase()}){sortKey=k;update()}
         }
-        edit.setOnClickListener {editing=!editing;update()}
+        mode.setOnClickListener {bySite=!bySite;scroll.scrollTo(0,0);update()}
+        edit.setOnClickListener {groupEditor(collection){bySite=false;up()}}
         search.addTextChangedListener(object:android.text.TextWatcher{
             override fun beforeTextChanged(t:CharSequence?,start:Int,count:Int,after:Int){}
             override fun onTextChanged(t:CharSequence?,start:Int,before:Int,count:Int){}

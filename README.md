@@ -30,7 +30,7 @@
 
 **Choose a quality.** Isolandis can now inspect the video page itself, including public YouTube watch pages, using yt-dlp. It offers the resolutions the site reports and uses FFmpeg to combine audio and video when needed. Direct MP4, WebM and simple HLS downloads retain their existing transfer paths. For other sources open the individual video page and choose **Downloads** from the floating dot. On YouTube, Isolandis first checks the loaded player for quality options. If those are unavailable, a separate lookup takes longer. Preparing the chosen stream can still take time.
 
-Open **Downloads → New group** to select saved videos, enter a name and choose a cover image. Use **Edit** beside a group to change its name, image or membership. Removing a custom group keeps the videos. Titles are shared across groups. On Android, open a group and choose **Edit**, then **Edit** next to the video. On desktop use **Rename**.
+**Downloads** shows your groups followed by individual videos. Tap a thumbnail to play, or choose **Sites** to browse by website. Search includes videos inside groups. Select **+ New group** to pick multiple videos and a cover. To organize one video, tap the checkmark on Android or the three dots on desktop. From there you can rename it, add it to a group or remove it from a group. Removing a group keeps its videos. Titles are shared across groups.
 
 **Transfers** shows current jobs and pause or resume controls. The red ring on the floating dot shows combined progress. Open **Downloads** and select a profile to browse its saved videos. On Android, allow notifications to see progress outside the app. On desktop, closing the window during transfers minimizes it. Keep the computer awake and the app running.
 
