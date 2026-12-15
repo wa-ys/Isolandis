@@ -79,7 +79,17 @@ Open **☰ → Protection demo** and switch between Off and On. Both screenshots
 
 ## Browsing and profiles
 
-- Choose **Add profiles in bulk** in the menu. Paste addresses separated by commas, spaces or new lines, or select a .txt file. Isolandis saves website origins and skips duplicates.
+- Choose **Add profiles in bulk**. Paste plain text or open a .txt file. Links separated by commas, spaces or new lines become separate profiles. For one tile with alternatives, put a name on the line above the links. Use a blank line between groups. Matching automatically named standalone tiles are folded into that group. Custom-named tiles are retained.
+- In a multi-site profile, tap the floating dot and choose **Alternative Sites**. Selecting an address opens it in a new session and saves it as the default for that profile, including after restart. The checkmark marks the selected address. A failed page does not trigger an automatic redirect. Paths are saved, query strings and fragments are discarded.
+
+```text
+Example profile
+https://example.com
+https://example.org/home
+
+Second profile
+example.net/all-movies
+```
 - To visit multiple sites in one session, select **Browser mode** in the menu and enter an address. The address bar is editable in this mode. Profile visits stay restricted to their site.
 - Open **History** from Home or the floating controls. Recording is opt-in.
 

@@ -17,3 +17,18 @@ test('ad requests and content are differentiated',()=>{
  for(const u of ['https://www.youtube.com/youtubei/v1/player','https://cdn.example.org/play.mp4','https://example.org/video.m3u8','https://i.ytimg.com/thumb.jpg'])assert.equal(decision(u),'',u)
  assert.equal(decision('https://other.example.com','mainFrame'),'redirect')
 })
+test('bulk import preserves heading groups, paths and the selected address',()=>{
+ const {parse,merge}=require('../app/import.cjs')
+ const rows=parse('Site A\\\nhttps\\://first.example.org/\\\nhttps\\://backup.example.org/home\\\n\\\nSite B (HD)\nwww.example.net/all-movies')
+ assert.deepEqual(rows.map(r=>r.name),['Site A','Site B (HD)'])
+ assert.equal(rows[0].urls[1],'https://backup.example.org/home')
+ assert.equal(rows[1].urls[0],'https://www.example.net/all-movies')
+ const sites=['first.example.org','backup.example.org'].map(host=>({name:host,url:'https://'+host,selected:'https://'+host,urls:['https://'+host]}))
+ const profile=p=>({...p,selected:p.urls[0],url:address(p.url).origin})
+ assert.equal(merge(rows,sites,profile),2)
+ assert.equal(sites.length,2)
+ sites[0].selected=rows[0].urls[1]
+ assert.equal(merge(rows,sites,profile),0)
+ assert.equal(sites[0].selected,'https://backup.example.org/home')
+ assert.equal(parse('example.org,example.net example.com').length,3)
+})

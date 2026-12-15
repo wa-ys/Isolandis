@@ -9,11 +9,14 @@ const file=name=>path.join(app.getPath('userData'),name)
 const read=(name,fallback)=>{try{return fs.readFileSync(file(name),'utf8')}catch{return fallback}}
 let win,guest,engine,sites=[],counter,first,current,problem='',enabled=true,expanded=false
 const iconFor=require('./icons.cjs')
+const imports=require('./import.cjs')
 let browser=false,currentProfile
 function profile(obj){
   const u=address(typeof obj==='string'?obj:obj.url)
   const id=obj.id||randomUUID()
-  return {url:u.origin,name:String(obj.name||'').trim().slice(0,36)||u.host.replace(/^www\./,''),id}
+  const urls=Array.isArray(obj.urls)&&obj.urls.length?obj.urls.map(imports.normalize):[u.origin]
+  const selected=urls.includes(obj.selected)?obj.selected:urls[0]
+  return {url:address(selected).origin,urls,selected,name:String(obj.name||'').trim().slice(0,64)||u.host.replace(/^www\./,''),id}
 }
 function report(){
   if(!win||win.isDestroyed())return
@@ -85,7 +88,7 @@ function configureShield(ses){
 }
 function openSite(raw,browse=false){
   currentProfile=typeof raw==='object'?sites.find(p=>p.id===raw.id):null
-  const url=address(currentProfile?.url||raw).href
+  const url=address(currentProfile?.selected||raw).href
   engine??=makeEngine(read('lists.txt',''))
   closeSite()
   counter={popup:0,request:0,redirect:0}
@@ -172,7 +175,16 @@ ipcMain.handle('control',async(e,action,value)=>{
     if(action==='menu'){
       menuOpen=value.open
       place()
-      if(menuOpen)orb.webContents.focus()
+      if(menuOpen){
+        orb.webContents.send('state',{urls:currentProfile?.urls||[],selected:currentProfile?.selected})
+        orb.webContents.focus()
+      }else if(value.action?.site&&currentProfile?.urls.includes(value.action.site)){
+        const selected=value.action.site
+        currentProfile.selected=selected
+        currentProfile.url=address(selected).origin
+        fs.writeFileSync(file('library.json'),JSON.stringify(sites))
+        openSite({id:currentProfile.id})
+      }
       else if(value.action){cover(true);win.webContents.send('menu',value.action)}
       else guest?.webContents.focus()
     }
@@ -209,7 +221,11 @@ ipcMain.handle('control',async(e,action,value)=>{
       case 'save':{
         const p=profile(value),old=sites.find(s=>s.id===value.previous)
         if(typeof value==='string'&&sites.some(s=>s.url===p.url))break
-        if(old)sites[sites.indexOf(old)]={...p,id:old.id}
+        if(old){
+          const selected=imports.normalize(value.url)
+          const urls=[...new Set(old.urls.map(u=>u===old.selected?selected:u))]
+          sites[sites.indexOf(old)]={...p,id:old.id,urls,selected}
+        }
         else {
           const base=p.name
           let n=2
@@ -228,18 +244,9 @@ ipcMain.handle('control',async(e,action,value)=>{
       case 'go':if(browser&&guest)guest.webContents.loadURL(address(value).href).catch(()=>{});break
       case 'bulk':{
         if(typeof value!=='string'||value.length>1048576)return false
-        const seen=new Set(sites.map(p=>p.url.replace('://www.','://')))
-        const added=[]
-        for(const part of value.split(/[\s,;|"'<>]+/)){
-          if(!part)continue
-          try{
-            const p=profile(part.replace(/^http:\/\//i,'https://'))
-            const key=p.url.replace('://www.','://')
-            if(!seen.has(key)&&/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(address(p.url).hostname)){added.push(p);seen.add(key)}
-          }catch{}
-        }
-        if(added.length){fs.writeFileSync(file('library.json'),JSON.stringify([...sites,...added]));sites=sites.concat(added);report()}
-        return added.length
+        const updated=imports.merge(imports.parse(value),sites,profile)
+        if(updated){fs.writeFileSync(file('library.json'),JSON.stringify(sites));report()}
+        return updated
       }
       case 'update':await update();break
       case 'clearLists':fs.rmSync(file('lists.txt'),{force:true});engine=makeEngine();break

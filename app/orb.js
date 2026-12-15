@@ -8,7 +8,23 @@ dot.onpointermove=e=>{
 }
 dot.onpointerup=()=>{down=null}
 const overlay=document.querySelector('main')
+const alt=document.createElement('button'),picker=document.createElement('div')
+alt.className='alternates';alt.textContent='Alternative Sites';alt.hidden=true
+picker.className='sitePicker';picker.hidden=true
+overlay.querySelector('section').append(alt,picker)
+alt.onclick=()=>{picker.hidden=!picker.hidden;if(!picker.hidden)picker.querySelector('button')?.focus()}
+window.isle.listen(({urls,selected})=>{
+ alt.hidden=urls.length<2
+ picker.replaceChildren()
+ for(const site of urls){
+   const b=document.createElement('button')
+   b.textContent=(site===selected?'✓  ':'')+site.slice(8)
+   b.onclick=()=>toggle(false,site===selected?null:{site})
+   picker.append(b)
+ }
+})
 function toggle(open,action){
+ picker.hidden=true
  dot.hidden=open;overlay.hidden=!open
  window.isle.send('menu',{open,action})
  if(open)overlay.querySelector('button').focus()

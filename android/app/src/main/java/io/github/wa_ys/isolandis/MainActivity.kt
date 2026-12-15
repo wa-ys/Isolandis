@@ -15,7 +15,8 @@ import java.net.URI
 
 data class SiteProfile(
     var name: String,
-    var urls: MutableList<String>
+    var urls: MutableList<String>,
+    val key:String?=null
 )
 
 class MainActivity : Activity() {
@@ -293,6 +294,16 @@ class MainActivity : Activity() {
     }
 
     private fun originOf(key:String)=key.substringBefore("#")
+    private fun addresses(key:String):List<String>{
+        val raw=prefs.getString("urls:"+key,null)?:return listOf(originOf(key))
+        return runCatching {
+            val a=org.json.JSONArray(raw)
+            (0 until a.length()).map {a.getString(it)}.filter {validUrl(it)}.distinct().ifEmpty {listOf(originOf(key))}
+        }.getOrDefault(listOf(originOf(key)))
+    }
+    private fun openSaved(key:String){
+        openProfile(SiteProfile(nickname(key),addresses(key).toMutableList(),key),0)
+    }
     private var managing=false
     private fun nickname(url:String)=prefs.getString("title:"+url,null) ?: URI(url).rawAuthority
     private fun editSite(previous:String?=null){
@@ -337,7 +348,7 @@ class MainActivity : Activity() {
             setPadding(dp(15),0,dp(15),0)
             row(this,7,dp(53))
         }
-        val site=input("Website URL","https://example.com",previous?.let {originOf(it)}.orEmpty(),true)
+        val site=input("Website URL","https://example.com",previous?.let {addresses(it).first()}.orEmpty(),true)
         val name=previous?.let {input("Profile name","Optional",nickname(it),false)}
         row(caption("The main site address and its icon are saved.").apply {setTextColor(shade("92AAB9"))},8)
         val actions=LinearLayout(this)
@@ -352,7 +363,7 @@ class MainActivity : Activity() {
                         return@setOnClickListener
                     }
                     val saved=prefs.getStringSet("library",emptySet()).orEmpty()
-                    prefs.edit().putStringSet("library",saved-previous).remove("title:"+previous).remove("avatar:"+previous).apply()
+                    prefs.edit().putStringSet("library",saved-previous).remove("title:"+previous).remove("avatar:"+previous).remove("urls:"+previous).apply()
                     dialog.dismiss()
                     showHome()
                 }
@@ -401,7 +412,9 @@ class MainActivity : Activity() {
             var n=2
             val titles=saved.map {nickname(it)}.toSet()
             while(title in titles){title=base+" "+n;n++}
-            edit.putStringSet("library",saved+key).putString("title:"+key,title).apply()
+            val links=(listOf(ProfileImport.normalize(url)?:origin)+previous?.let {addresses(it).drop(1)}.orEmpty()).distinct()
+            if(previous!=null)edit.remove("urls:"+previous)
+            edit.putStringSet("library",saved+key).putString("title:"+key,title).putString("urls:"+key,org.json.JSONArray(links).toString()).apply()
             dialog.dismiss()
             showHome()
         }
@@ -628,6 +641,29 @@ class MainActivity : Activity() {
         control("Downloads",R.drawable.quick_download,.19f,.703f){chooseVideo()}
         control("Back",R.drawable.quick_back,.81f,.703f){onBackPressed()}
         control("Home",0,.5f,.835f){stopPlayer();showHome()}
+        val profile=activeProfile
+        val key=profile?.key
+        if(profile!=null&&key!=null&&profile.urls.size>1){
+            val alt=label("Alternative Sites",12).apply {
+                paintFlags=paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                remoteFocus()
+                setOnClickListener {
+                    d.dismiss()
+                    val sheet=librarySheet("Alternative Sites")
+                    sheet.note("Your selection becomes the default for "+profile.name)
+                    profile.urls.forEachIndexed {index,link->
+                        sheet.option((if(index==urlIndex)"✓  " else "")+link.removePrefix("https://")){
+                            if(index!=urlIndex){
+                                val next=listOf(link)+profile.urls.filter {it!=link}
+                                prefs.edit().putString("urls:"+key,org.json.JSONArray(next).toString()).apply()
+                                stopPlayer();showHome();openSaved(key)
+                            }
+                        }
+                    }
+                }
+            }
+            pane.addView(alt,FrameLayout.LayoutParams((side*.36f).toInt(),dp(42),Gravity.TOP or Gravity.END).apply {rightMargin=dp(8)})
+        }
         d.setContentView(pane)
         val floating=if(player!=null)overlay?.findViewWithTag<View>("floating") else if(::homeButton.isInitialized)homeButton else null
         floating?.alpha=0f
@@ -646,7 +682,7 @@ class MainActivity : Activity() {
     }
     private fun switchSite(){
         val s=Sheet("Switch profile")
-        prefs.getStringSet("library",emptySet()).orEmpty().sorted().forEach {url->s.option(nickname(url)){stopPlayer();showHome();openProfile(SiteProfile(nickname(url),mutableListOf(originOf(url))),0)}}
+        prefs.getStringSet("library",emptySet()).orEmpty().sorted().forEach {url->s.option(nickname(url)){stopPlayer();showHome();openSaved(url)}}
         s.option("Manage on Home"){stopPlayer();showHome()}
     }
     private fun chooseVideo(){
@@ -1168,7 +1204,7 @@ class MainActivity : Activity() {
     private var importField:EditText?=null
     private fun bulk(){
         val sheet=Sheet("Add profiles in bulk")
-        sheet.note("Separate websites with commas, spaces or new lines. Duplicate sites are skipped.")
+        sheet.note("Put the profile name above its links. Leave a blank line between profiles. Unlabelled links create separate profiles.")
         val input=EditText(this).apply {
             hint="google.com, youtube.com";setTextColor(Color.WHITE);setHintTextColor(Color.LTGRAY)
             gravity=Gravity.TOP;setSingleLine(false);textSize=15f
@@ -1184,20 +1220,52 @@ class MainActivity : Activity() {
         },dp(48))
         sheet.add(action("Add profiles"){
             val saved=prefs.getStringSet("library",emptySet()).orEmpty().toMutableSet()
-            val seen=saved.map {originOf(it).lowercase().replace("://www.","://")}.toMutableSet()
-            val before=saved.size
-            input.text.toString().splitToSequence(Regex("""[\s,;|"'<>]+""")).forEach {part->
-                val url=if(part.contains("://"))part.replaceFirst(Regex("^http://",RegexOption.IGNORE_CASE),"https://") else "https://"+part
-                if(validUrl(url)){
-                    val origin="https://"+URI(url).rawAuthority.lowercase()
-                    if(seen.add(origin.replace("://www.","://")))saved.add(origin)
+            val links=saved.associateWith {addresses(it)}.toMutableMap()
+            val names=saved.associateWith {nickname(it)}.toMutableMap()
+            fun canonical(u:String)=u.replace("://www.","://")
+            val seen=links.values.flatten().map {canonical(it)}.toMutableSet()
+            val changed=mutableSetOf<String>()
+            for(row in ProfileImport.parse(input.text.toString())){
+                val requested=row.urls.map {canonical(it)}.toSet()
+                val origins=row.urls.map {"https://"+URI(it).rawAuthority}.toSet()
+                val match=if(row.name.isEmpty())null else saved.firstOrNull {k->
+                    names[k].equals(row.name,true)&&links[k].orEmpty().any {canonical(it) in requested}
                 }
+                if(row.name.isNotEmpty()){
+                    val old=saved.filter {k->
+                        val single=links[k]?.singleOrNull()
+                        val origin=originOf(k)
+                        val host=URI(origin).rawAuthority
+                        k!=match&&single!=null&&origin in origins&&(single==origin||canonical(single) in requested)&&
+                            (names[k]==host||names[k]==host.removePrefix("www."))
+                    }
+                    for(k in old){saved.remove(k);links.remove(k);names.remove(k);changed.remove(k)}
+                    if(old.isNotEmpty()&&match!=null)changed.add(match)
+                }
+                val known=if(row.name.isEmpty())seen else links[match].orEmpty().map {canonical(it)}.toMutableSet()
+                val fresh=row.urls.filter {known.add(canonical(it))}
+                seen.addAll(fresh.map {canonical(it)})
+                if(match==null&&fresh.isEmpty())continue
+                val origin="https://"+URI(row.urls.first()).rawAuthority
+                val k=match?:if(origin in saved)origin+"#"+java.util.UUID.randomUUID() else origin
+                if(match!=null&&fresh.isEmpty()&&names[k]==row.name)continue
+                saved.add(k)
+                links[k]=links[k].orEmpty()+fresh
+                val base=row.name.ifEmpty {URI(origin).rawAuthority.removePrefix("www.")}
+                var title=base
+                var suffix=2
+                while(names.any {it.key!=k&&it.value==title})title=base+" "+suffix++
+                names[k]=title
+                changed.add(k)
             }
-            if(before==saved.size)input.error="No new valid sites"
+            if(changed.isEmpty())input.error="No new valid sites"
             else{
-                prefs.edit().putStringSet("library",saved).apply()
+                val write=prefs.edit().putStringSet("library",saved)
+                for(k in prefs.getStringSet("library",emptySet()).orEmpty()-saved)write.remove("title:"+k).remove("urls:"+k)
+                for(k in changed)write.putString("title:"+k,names[k]).putString("urls:"+k,org.json.JSONArray(links.getValue(k)).toString())
+                write.apply()
                 sheet.dialog.dismiss();showHome()
-                Toast.makeText(this,"Added "+(saved.size-before)+" profiles",Toast.LENGTH_SHORT).show()
+                Toast.makeText(this,"Added or updated "+changed.size+" profiles",Toast.LENGTH_SHORT).show()
             }
         },dp(50))
     }
@@ -1382,9 +1450,9 @@ class MainActivity : Activity() {
                                 }
                             }
                             tileIcon.addView(img,FrameLayout.LayoutParams(size*2/3,size*2/3,Gravity.CENTER))
-                            SiteIcons.load(img,originOf(url))
+                            SiteIcons.load(img,"https://"+URI(addresses(url).first()).rawAuthority)
                             addView(tileIcon,size,size)
-                            setOnClickListener {if(managing)editSite(url) else openProfile(SiteProfile(nickname(url),mutableListOf(originOf(url))),0)}
+                            setOnClickListener {if(managing)editSite(url) else openSaved(url)}
                             setOnLongClickListener {editSite(url);true}
                         }
                         val text=if(url.isEmpty())"Add profile" else (if(managing)"Edit · " else "")+nickname(url)
@@ -1668,7 +1736,7 @@ class MainActivity : Activity() {
         val p = activeProfile ?: return false
         if(browsing)return true
         val host = try { URI(raw).host?.lowercase() ?: return false } catch (_: Exception) { return false }
-        val approved = p.urls.mapNotNull {
+        val approved = listOfNotNull(p.urls.getOrNull(urlIndex)).mapNotNull {
             try { URI(it).host?.lowercase() } catch (_: Exception) { null }
         }
         fun domain(h:String)=runCatching {

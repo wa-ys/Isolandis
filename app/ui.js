@@ -17,7 +17,7 @@ $('#importSites').onclick=async()=>{
  const n=await send('bulk',$('#links').value)
  if(!n)return $('#importStatus').textContent='No new valid sites. Check the list and remove duplicates.'
  $('#importer').close();$('#links').value=$('#txt').value=$('#importStatus').textContent=''
- page('library');toast(n+' profiles added')
+ page('library');toast(n+' profiles added or updated')
 }
 $('#shut').onclick=()=>drawer.close()
 drawer.onclick=e=>{if(e.target===drawer&&e.clientX>drawer.getBoundingClientRect().right)drawer.close()}
@@ -55,7 +55,7 @@ function edit(p){
  $('#save h2').textContent=p?'Edit profile':'Add profile'
  $('#remove').hidden=!p
  $('output').textContent=''
- $('#savedUrl').value=p?.url||$('#url').value
+ $('#savedUrl').value=p?.selected||$('#url').value
  $('#nickname').value=p?.name||''
  $('#nickname').hidden=!p
  $('#save .primary').textContent=p?'Save changes':'Add profile'

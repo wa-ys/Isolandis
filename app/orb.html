@@ -11,6 +11,10 @@ section button:hover,section button:focus-visible{background:#ffffff18}
 img{width:42px;height:42px}
 section .glass{transform:scale(.85);cursor:pointer}
 body>button.glass::after{position:absolute;content:"";inset:0;border-radius:50%;background:conic-gradient(#ff1635 var(--pct,0%),transparent 0);mask:radial-gradient(closest-side,transparent 81%,black 85%);pointer-events:none}
+section button.alternates,section .sitePicker button{position:static;transform:none;height:auto;width:auto;font-size:13px;line-height:1.4;display:block;border-radius:12px;padding:8px;overflow-wrap:anywhere}
+section button.alternates{position:absolute;right:14px;top:5px;text-decoration:underline;font-size:12px}
+.sitePicker{position:absolute;z-index:3;top:40px;right:12px;max-width:310px;max-height:290px;overflow:auto;padding:6px;background:#161a21f7;border:1px solid #ffffff44;border-radius:18px;box-shadow:0 12px 36px #0009}
+section .sitePicker button{width:100%;text-align:left;padding:11px 15px}
 </style>
 <button class="glass" aria-label="Video menu"></button>
 <main hidden><section aria-label="Quick controls"></section></main>
