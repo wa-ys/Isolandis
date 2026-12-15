@@ -12,10 +12,11 @@ android {
         applicationId = "io.github.wa_ys.isolandis"
         minSdk = 24
         targetSdk = 35
-        versionCode = 140
-        versionName = "1.4.0"
+        versionCode = 150
+        versionName = "1.5.0"
     }
     packaging.jniLibs.useLegacyPackaging = true
+    sourceSets["main"].assets.srcDir("../../app/lookup")
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("extractor"))
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

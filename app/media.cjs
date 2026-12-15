@@ -38,9 +38,10 @@ function library(root){
  const running=new Map(),sources=new Map()
  const file=j=>path.join(dir,j.id+'.'+j.ext)
  const fragment=(j,n)=>path.join(dir,j.id+'-'+n+'.ts')
- for(const j of data.jobs)if(j.state==='Downloading')j.state='Paused'
+ for(const j of data.jobs)if(['Downloading','Queued'].includes(j.state))j.state='Paused'
  async function start(j){
-   if(running.has(j.id)||j.state==='Ready'||running.size>=2)return false
+   if(running.has(j.id)||j.state==='Ready')return false
+   if(running.size>=2){j.state='Queued';save();return true}
    const ctrl=new AbortController(),signal=ctrl.signal
    running.set(j.id,ctrl);j.state='Downloading'
    try{
@@ -81,10 +82,17 @@ function library(root){
     }
     j.state='Ready';delete j.url;delete j.validator
    }catch{j.state=signal.aborted?'Paused':'Failed'}
-   finally{running.delete(j.id);save()}
+   finally{running.delete(j.id);save()
+     const next=data.jobs.findLast(row=>row.state==='Queued')
+     if(next)void start(next)}
  }
  return {
   sources,
+  progress(){
+    if(!running.size)return null
+    const sum=data.jobs.reduce((n,j)=>n+(running.has(j.id)&&j.total?Math.min(1,j.done/j.total):0),0)
+    return Math.min(99,Math.floor(100*sum/running.size))
+  },
   remember(entry){
     if(!data.enabled||!entry.url)return
     data.history=[entry,...data.history.filter(x=>x.url!==entry.url)].slice(0,150);save()
@@ -119,7 +127,7 @@ function library(root){
        data.jobs.unshift(item);save();void start(item);return true
      }
      case 'resume':if(j)void start(j);return
-     case 'pause':running.get(v.id)?.abort();return
+     case 'pause':if(j?.state==='Queued'){j.state='Paused';save();return}running.get(v.id)?.abort();return
      case 'delete':
        if(!j||running.has(j.id))return false
        for(const f of fs.readdirSync(dir))if(f.startsWith(j.id))fs.unlinkSync(path.join(dir,f))

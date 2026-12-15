@@ -1,6 +1,6 @@
 {
   "name": "isolandis",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "An isolated, bring-your-own-site media browser",
   "main": "app/main.cjs",
   "scripts": {

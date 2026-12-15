@@ -49,7 +49,7 @@ async function choices(){
  if(!rows?.length){btn("Try again",choices);return}
  const title=el('input');title.value=rows[0].name||'';title.placeholder='Video title (optional)';title.maxLength=140
  for(const r of rows)btn(r.label+' · '+(r.hls?'HLS':'Video')+' · '+r.host,async()=>{
-   if(await api('add',{...r,title:title.value}))list()
+   if(await api('add',{...r,title:title.value}))list(false,null,true)
  })
 }
 async function play(j){
@@ -89,13 +89,19 @@ function progress(j){
  if(j.state==='Downloading'&&j.height!=null&&!j.total)return 'Preparing…'
  return j.state+' · '+j.label+(j.state==='Ready'?'':j.total?' · '+Math.floor(100*j.done/j.total)+'%':' · '+Math.round(j.done/1048576)+' MB')
 }
-async function list(history=false){
- const step=show(history?'Watch history':'Downloads',history?'':'downloads'),data=await api('list')
+function site(j){
+ return /^(?:(?:www|m)\.)?youtube(?:\.com)?$/i.test(j.profile)?'YouTube':j.profile
+}
+async function list(history=false,group=null,queue=false){
+ const refresh=()=>list(history,group,queue)
+ const step=show(history?'Watch history':queue?'Transfers':group||'Downloads',history?'':queue?'downloads transfers':'downloads'),data=await api('list')
  if(gen!==step)return
  const tabs=el('div');tabs.className='buttons'
  let search
  if(history)btn('↓ Downloads',()=>list(),tabs)
  else{
+   if(group||queue)btn('← All profiles',()=>list(),tabs)
+   if(!queue)btn('Transfers',()=>list(false,null,true),tabs)
    search=el('input',null,tabs);search.placeholder='Search downloads';search.type='search'
    const footer=el('div');footer.className='downNav'
    btn('⌂  Home',()=>{page('library');leave('close')},footer)
@@ -111,12 +117,12 @@ async function list(history=false){
    el('p',data.enabled?'Recording locally · Last 150 videos.':'History is off. Enable it to remember titles, sites, dates and page links on this device.')
  }
  const controls=el('div');controls.className='buttons'
- const entries=history?data.history:data.jobs
- for(const k of ['date','title','profile'])btn(k[0].toUpperCase()+k.slice(1),()=>{sort=k;list(history)},controls).className=k===sort?'primary':''
+ const entries=history?data.history:data.jobs.filter(j=>queue?j.state!=='Ready':!group||site(j)===group)
+ for(const k of ['date','title','profile'])btn(k[0].toUpperCase()+k.slice(1),()=>{sort=k;refresh()},controls).className=k===sort?'primary':''
  entries.sort((a,b)=>sort==='date'?b.date-a.date:a[sort].localeCompare(b[sort]))
- if(!entries.length)el('p',history?'Nothing watched yet.':'Open a site, play a video, then choose Download from the floating dot.')
+ if(!entries.length)el('p',history?'Nothing watched yet.':queue?'No pending transfers.':'Open a site, play a video, then choose Download from the floating dot.')
  const grid=el('div');grid.className=history?'sgrid':'downloadList'
- if(search)search.oninput=()=>{for(const row of grid.children)row.hidden=!row.textContent.toLowerCase().includes(search.value.trim().toLowerCase())}
+ if(search)search.oninput=()=>{for(const row of grid.children)row.hidden=!(row.textContent+' '+(row.dataset.titles||'')).toLowerCase().includes(search.value.trim().toLowerCase())}
  let chain=Promise.resolve()
  observer=new IntersectionObserver(events=>{
    for(const entry of events)if(entry.isIntersecting){
@@ -137,7 +143,25 @@ async function list(history=false){
    }
  },{root:box})
  const active=new Map()
- for(const j of entries){
+ if(!history&&!group&&!queue){
+   const groups=Map.groupBy(entries,site)
+   for(const [name,items] of groups){
+     const card=el('div',null,grid)
+     const canvas=el('canvas',null,card);canvas.width=320;canvas.height=180
+     const first=items.find(j=>j.state==='Ready')
+     if(first){canvas.dataset.id=first.id;observer.observe(canvas)}
+     const words=el('div',null,card)
+     el('h3',name,words)
+     const count=items.filter(j=>j.state==='Ready').length
+     el('p',count+' video'+(count===1?'':'s')+(items.length>count?' · '+(items.length-count)+' pending':''),words)
+     const open=()=>list(false,name)
+     btn('View  ›',open,card).className='primary'
+     card.onclick=e=>{if(!e.target.closest('button'))open()}
+     card.style.cursor='pointer'
+     card.dataset.titles=items.map(j=>j.title).join(' ')
+     for(const j of items)if(['Downloading','Queued'].includes(j.state))active.set(j.id,null)
+   }
+ }else for(const j of entries){
    const card=el('div',null,grid)
    if(history){
      el('small',j.profile+'  ·  '+new Date(j.date).toLocaleDateString(),card)
@@ -150,19 +174,21 @@ async function list(history=false){
    el('h3',j.title.replace(/\.(mp4|webm|m4v)$/i,'')||j.title,words)
    const size=j.bytes||(!j.hls&&j.done)
    const p=el('p',j.state==='Ready'?[j.label,size?(size/1048576).toFixed(1)+' MB':'',new Date(j.date).toLocaleDateString()].filter(Boolean).join('  ·  '):progress(j),words)
-   const action=async op=>{await api(op,{id:j.id});list()}
+   const action=async op=>{await api(op,{id:j.id});refresh()}
    if(j.state==='Ready')btn('▶ Play',()=>play(j),card).className='primary'
-   else if(j.state==='Downloading'){active.set(j.id,p);btn('Pause',()=>action('pause'),card);continue}
+   else if(['Queued','Downloading'].includes(j.state)){active.set(j.id,p);btn('Pause',()=>action('pause'),card);continue}
    else btn(j.state==='Failed'?'Retry':'Resume',()=>action('resume'),card)
    btn('Delete',e=>{if(e.target.textContent==='Confirm')action('delete');else e.target.textContent='Confirm'},card)
  }
- if(!history)btn('Find something to download',()=>{if(!state.active)page('library');box.close()}).className='findVideo'
+ if(queue)btn('Continue in background',()=>box.close()).className='findVideo'
+ else if(!history)btn('Find something to download',()=>{if(!state.active)page('library');box.close()}).className='findVideo'
  async function update(){
    const fresh=await api('list')
    if(step!==gen)return
    for(const j of fresh.jobs)if(active.has(j.id)){
-     if(j.state!=='Downloading')return list()
-     active.get(j.id).textContent=progress(j)
+     if(!['Downloading','Queued'].includes(j.state))return refresh()
+     const node=active.get(j.id)
+     if(node)node.textContent=progress(j)
    }
    timer=setTimeout(update,1000)
  }
@@ -171,5 +197,7 @@ async function list(history=false){
 document.querySelector('#offline').onclick=()=>list()
 document.querySelector('#down').onclick=()=>{drawer.close();list()}
 document.querySelector('#recent').onclick=()=>{drawer.close();list(true)}
+document.querySelector('#transfers').onclick=()=>{drawer.close();list(false,null,true)}
+window.isle.progress(pct=>document.querySelector('#offline').textContent='↓  Downloads'+(pct==null?'':' · '+pct+'%'))
 window.isle.menu(menu)
 })()

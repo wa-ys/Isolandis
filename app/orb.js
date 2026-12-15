@@ -30,3 +30,7 @@ for(const [key,name,x,y,op] of [
  b.append(icon,name);b.onclick=()=>toggle(false,op)
  overlay.querySelector('section').append(b)
 }
+window.isle.progress(pct=>{
+ dot.style.setProperty('--pct',(pct==null?0:Math.max(1,pct))+'%')
+ dot.title=pct==null?'Video menu':'Downloading · '+pct+'%'
+})

@@ -10,6 +10,7 @@ section button{position:absolute;transform:translate(-50%,-50%);width:31%;height
 section button:hover,section button:focus-visible{background:#ffffff18}
 img{width:42px;height:42px}
 section .glass{transform:scale(.85);cursor:pointer}
+body>button.glass::after{position:absolute;content:"";inset:0;border-radius:50%;background:conic-gradient(#ff1635 var(--pct,0%),transparent 0);mask:radial-gradient(closest-side,transparent 81%,black 85%);pointer-events:none}
 </style>
 <button class="glass" aria-label="Video menu"></button>
 <main hidden><section aria-label="Quick controls"></section></main>

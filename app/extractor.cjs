@@ -23,7 +23,7 @@ function run(url,args,signal,progress){
       '--socket-timeout','12','--retries','2','--extractor-retries','1','--no-warnings',
       '--ffmpeg-location',path.join(root,'ffmpeg'+ext),'--js-runtimes','node:'+process.execPath,...args,'--',u.href],
       {shell:false,windowsHide:true,detached:process.platform!=='win32',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}})
-   let output='',errors=''
+   let output='',errors='',tail=''
    const stop=()=>{
      if(!child.pid||child.exitCode!==null)return
      if(process.platform==='win32')spawn(path.join(process.env.SystemRoot,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}).on('error',()=>child.kill())
@@ -34,8 +34,12 @@ function run(url,args,signal,progress){
    if(signal.aborted)stop()
    child.stdout.on('data',b=>{
      if(progress){
-       const p=String(b).match(/(\d+(?:\.\d+)?)%/)
-       if(p)progress(Number(p[1]))
+       const lines=(tail+b).split(/[\r\n]/)
+       tail=lines.pop().slice(-160)
+       for(const line of lines){
+         const p=line.match(/^ISO (\S+) (\S+)\s+(\d+(?:\.\d+)?)%/)
+         if(p)progress(p[1]==='none'?80+Number(p[3])*.19:Number(p[3])*(p[2]==='none'?.8:.99))
+       }
      }else if(output.length<2000000)output+=b
    })
    child.stderr.on('data',b=>{errors=(errors+b).slice(-2000)})
@@ -57,7 +61,7 @@ async function inspect(url){
 async function transfer(job,file,signal){
  const h=job.height?'[height='+job.height+']':''
  const selector='bv'+h+'[vcodec^=avc1]+ba[ext=m4a][audio_channels<=?2]/bv'+h+'[ext=mp4]+ba[ext=m4a]/b'+h+'[ext=mp4]/bv'+h+'+ba/b'+h
- await run(job.url,['-f',selector,'--merge-output-format','mp4','--continue','--no-mtime','--newline','--progress-template','download:%(progress._percent_str)s','-o',file],signal,p=>{job.done=p;job.total=100})
+ await run(job.url,['-f',selector,'--merge-output-format','mp4','--continue','--no-mtime','--newline','--progress-template','download:ISO %(info.vcodec)s %(info.acodec)s %(progress._percent_str)s','-o',file],signal,p=>{job.done=Math.max(job.total===100?job.done:0,p);job.total=100})
  const n=fs.statSync(file).size
  if(!n)throw Error('Empty file')
  job.done=job.total=job.bytes=n

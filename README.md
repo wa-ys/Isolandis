@@ -9,7 +9,7 @@
 | Platform | Download |
 | --- | --- |
 | Android phone, tablet or TV (Android 7+) | [Android APK](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Android.apk) |
-| Windows x64 | [Windows ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Windows-x64.zip) |
+| Windows x64 | [Setup wizard](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Windows-Setup-x64.exe) or [portable ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Windows-x64.zip) |
 | Linux x64 | [Linux tar.gz](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-Linux-x64.tar.gz) |
 | macOS Apple silicon | [Mac ARM64 ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-macOS-arm64.zip) |
 | macOS Intel | [Mac x64 ZIP](https://github.com/wa-ys/Isolandis/releases/latest/download/Isolandis-macOS-x64.zip) |
@@ -28,7 +28,9 @@
 2. Select **Downloads**, check the source and title, then select a quality if available. Keep the app open. Pause and resume are available for active transfers. Servers without validated byte ranges may restart a file. Expired links can require a fresh download.
 3. From Home choose **Downloads**. Search your titles or sites. Sort by date, title or profile. Play a completed video offline with the built-in controls. Starting a local video ends the current site session. Delete unwanted files here to free space.
 
-**Choose a quality.** Isolandis can now inspect the video page itself, including public YouTube watch pages, using yt-dlp. It offers the resolutions the site reports and uses FFmpeg to combine audio and video when needed. Direct MP4, WebM and simple HLS downloads retain their existing transfer paths. For other sources open the individual video page and choose **Downloads** from the floating dot. Initial setup and format lookup can take a minute.
+**Choose a quality.** Isolandis can now inspect the video page itself, including public YouTube watch pages, using yt-dlp. It offers the resolutions the site reports and uses FFmpeg to combine audio and video when needed. Direct MP4, WebM and simple HLS downloads retain their existing transfer paths. For other sources open the individual video page and choose **Downloads** from the floating dot. On YouTube, Isolandis first checks the loaded player for quality options. If those are unavailable, a separate lookup takes longer. Preparing the chosen stream can still take time.
+
+**Transfers** shows current jobs and pause or resume controls. The red ring on the floating dot shows combined progress. Open **Downloads** and select a profile to browse its saved videos. On Android, allow notifications to see progress outside the app. On desktop, closing the window during transfers minimizes it. Keep the computer awake and the app running.
 
 Only download media you have permission to save. Availability varies by site, region and codec. The extractor contacts the video provider independently, without importing your browser cookies. It cannot unlock DRM or guarantee access to a particular title. A paused transfer may restart if a provider changes its source. The universal APK includes four Android CPU architectures and requires Android 7 or newer. [Version 1.3.0 for Android 6](https://github.com/wa-ys/Isolandis/releases/tag/v1.3.0) retains the previous feature set.
 

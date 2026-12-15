@@ -14,6 +14,7 @@ class Vault(private val ctx:Context){
     private val prefs=ctx.getSharedPreferences("video_vault",0)
     private val dir=File(ctx.filesDir,"videos").apply {mkdirs()}
     private val pool=Executors.newFixedThreadPool(2)
+    private val lookups=Executors.newSingleThreadExecutor()
     private val live=java.util.concurrent.ConcurrentHashMap<String,Task>()
     private class Task {
         @Volatile var paused=false
@@ -72,10 +73,12 @@ class Vault(private val ctx:Context){
             return lines
         }finally{c.disconnect()}
     }
-    fun choices(list:List<Source>,page:String,callback:(List<Source>,String?)->Unit){
-        pool.execute {
+    fun choices(list:List<Source>,page:String,lookup:String,cancelled:()->Boolean,callback:(List<Source>,String?)->Unit){
+        lookups.execute {
+            if(cancelled())return@execute
             val result=mutableListOf<Source>()
             list.take(12).forEach {s->
+                if(cancelled())return@execute
                 if(!s.stream)result.add(s)
                 else runCatching {
                     val lines=playlist(s.url)
@@ -90,9 +93,10 @@ class Vault(private val ctx:Context){
                     }
                 }
             }
+            if(cancelled())return@execute
             var error:String?=null
-            if(page.isNotBlank()&&(result.isEmpty()||list.any {it.stream}||page.contains("youtube.com/"))){
-                try{result.addAll(0,Extractor.inspect(ctx,page))}
+            if(page.isNotBlank()&&(result.isEmpty()||list.any {it.stream})){
+                try{result.addAll(0,Extractor.inspect(ctx,page,lookup))}
                 catch(e:Exception){error=Extractor.problem(e);android.util.Log.w("MediaCheck","Lookup failed: "+e.javaClass.simpleName)}
             }
             callback(result.distinctBy {it.url to it.height},error)
@@ -105,6 +109,13 @@ class Vault(private val ctx:Context){
         s.height?.let {j.put("height",it)}
         save(j);start(j)
     }
+    fun busy()=live.isNotEmpty()
+    fun percent():Int{
+        val tasks=live.values.toList()
+        if(tasks.isEmpty()||tasks.all{it.total<=0})return -1
+        return tasks.map {if(it.total<=0)0 else (100*it.done/it.total.coerceAtLeast(1)).toInt().coerceIn(0,99)}.average().toInt()
+    }
+    fun pauseAll(){rows(false).filter {active(it)}.forEach{pause(it)}}
     fun active(j:JSONObject)=live.containsKey(j.getString("id"))
     fun status(j:JSONObject):String{
         val t=live[j.getString("id")]?:return j.optString("state","Paused")
@@ -120,6 +131,12 @@ class Vault(private val ctx:Context){
         val id=j.getString("id")
         val task=Task()
         if(live.putIfAbsent(id,task)!=null)return
+        val intent=android.content.Intent(ctx,TransferService::class.java)
+        try{
+            if(android.os.Build.VERSION.SDK_INT>=26)ctx.startForegroundService(intent) else ctx.startService(intent)
+        }catch(e:IllegalStateException){
+            live.remove(id);save(j.put("state","Paused"));return
+        }
         pool.execute {
             try{
                 val url=j.getString("url")
@@ -127,7 +144,7 @@ class Vault(private val ctx:Context){
                 check(!task.paused)
                 if(j.has("height")){
                     Extractor.download(ctx,url,j.getInt("height"),id,out){percent->
-                        if(percent>=0){task.total=100;task.done=percent.toLong()}
+                        if(percent>=0){task.total=100;task.done=maxOf(task.done,percent.toLong().coerceAtMost(99))}
                         if(task.paused)Extractor.cancel(id)
                     }
                 }else java.io.RandomAccessFile(out,"rw").use {dest->

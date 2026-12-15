@@ -53,6 +53,14 @@ function fit(){
   const [width,height]=win.getContentSize(),y=expanded?0:74
   guest.setBounds({x:0,y,width,height:Math.max(0,height-y)})
 }
+let ticker,quitting=false
+function tick(){
+  const pct=media.progress()
+  win?.setProgressBar(pct==null?-1:pct/100)
+  orb?.webContents.send('transfer',pct)
+  win?.webContents.send('transfer',pct)
+  ticker=pct==null?null:setTimeout(tick,500)
+}
 function closeSite(){
   if(!guest)return
   const view=guest,s=view.webContents.session
@@ -169,14 +177,25 @@ ipcMain.handle('control',async(e,action,value)=>{
     if(action==='media'){
       if(value.op==='play'&&guest)closeSite()
       if(value.op==='choices'&&guest){
-        for(const frame of guest.webContents.mainFrame.framesInSubtree){
+        const target=new URL(current)
+        if(/(^|\.)youtube\.com$/i.test(target.hostname)){
+          const script=fs.readFileSync(path.join(__dirname,'lookup','qualities.js'),'utf8')
+          const sizes=await guest.webContents.executeJavaScript(script).catch(()=>[])
+          if(target.href!==current)return {error:'Page changed. Try again.'}
+          if(Array.isArray(sizes)){
+            const rows=sizes.slice(1,21).filter(h=>Number.isInteger(h)&&h>0&&h<=16384)
+            if(rows.length)return rows.map(height=>({url:current,host:target.hostname,height,label:height+'p',name:String(sizes[0]||entry().title).slice(0,140)}))
+          }
+        }else for(const frame of guest.webContents.mainFrame.framesInSubtree){
           try{
             const list=await frame.executeJavaScript(`Array.from(document.querySelectorAll('video,video source')).slice(0,15).map(v=>[v.currentSrc||v.src,v.videoHeight?v.videoHeight+'p':v.getAttribute('label')||'Original'])`)
             for(const [url,label] of list)if(url&&/^https:/.test(url))found(url,String(label).slice(0,40))
           }catch{}
         }
       }
-      return await media.control(value.op,value.data,guest?{...entry(),page:current}:null)
+      const result=await media.control(value.op,value.data,guest?{...entry(),page:current}:null)
+      if(!ticker&&media.progress()!=null)tick()
+      return result
     }
     switch(action){
       case 'open':openSite(value);break
@@ -216,7 +235,10 @@ function create(){
   win.on('resize',fit)
   win.on('enter-full-screen',fit)
   win.on('leave-full-screen',fit)
-  win.on('close',closeSite)
+  win.on('close',e=>{
+    if(!quitting&&media.progress()!=null){e.preventDefault();win.minimize();return}
+    closeSite()
+  })
   win.on('closed',()=>{win=null})
   win.loadFile(path.join(__dirname,'index.html'))
 }
@@ -227,5 +249,5 @@ app.whenReady().then(()=>{
   create()
   app.on('activate',()=>{if(!win)create()})
 })
-app.on('before-quit',()=>require('./extractor.cjs').stopAll())
+app.on('before-quit',()=>{quitting=true;clearTimeout(ticker);require('./extractor.cjs').stopAll()})
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()})

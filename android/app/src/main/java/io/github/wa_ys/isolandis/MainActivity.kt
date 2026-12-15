@@ -71,6 +71,7 @@ class MainActivity : Activity() {
             }
         }
         showHome()
+        if(intent.action=="downloads")queueWindow()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -429,6 +430,82 @@ class MainActivity : Activity() {
             runCatching {vault.remember(url,pageName(),siteName())}
         }
     }
+    private var progressDot:TextView?=null
+    private val pulseRing=object:Runnable{
+        override fun run(){
+            val dot=progressDot?:return
+            if(!dot.isAttachedToWindow)return
+            if(!vault.busy()){
+                dot.foreground=null
+                dot.contentDescription="Quick controls"
+                return
+            }
+            val pct=vault.percent()
+            dot.contentDescription=if(pct<0)"Preparing download" else "Quick controls, $pct% downloaded"
+            dot.foreground=object:android.graphics.drawable.Drawable(){
+                val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{
+                    style=android.graphics.Paint.Style.STROKE
+                    strokeWidth=dp(3).toFloat()
+                    strokeCap=android.graphics.Paint.Cap.ROUND
+                    color=shade("FF2438")
+                }
+                override fun draw(canvas:android.graphics.Canvas){
+                    val pad=paint.strokeWidth/2
+                    canvas.drawArc(pad,pad,bounds.width()-pad,bounds.height()-pad,-90f,if(pct<0)8f else maxOf(4f,pct*3.6f),false,paint)
+                }
+                override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+                override fun setAlpha(a:Int){paint.alpha=a}
+                override fun setColorFilter(c:android.graphics.ColorFilter?){paint.colorFilter=c}
+            }
+            root.postDelayed(this,400)
+        }
+    }
+    private fun trackTransfers(){
+        root.removeCallbacks(pulseRing)
+        root.post(pulseRing)
+    }
+    private fun queueWindow(){
+        val s=Sheet("Transfers")
+        val items=vault.rows(false).filter {vault.active(it)||it.optString("state")!="Ready"}.sortedByDescending {it.getLong("date")}
+        if(items.isEmpty())s.note("No transfers in progress.")
+        for(item in items){
+            s.note(item.getString("title"))
+            val button=action(""){
+                s.dialog.dismiss()
+                if(vault.active(item))vault.pause(item) else if(vault.file(item).exists()&&vault.rows(false).any{it.getString("id")==item.getString("id")&&it.optString("state")=="Ready"}){downloads();return@action}
+                else vault.start(item)
+                trackTransfers()
+                root.postDelayed({if(!isDestroyed)queueWindow()},450)
+            }
+            s.add(button,dp(50))
+            val refresh=object:Runnable{
+                override fun run(){
+                    if(!s.dialog.isShowing)return
+                    if(vault.active(item)){
+                        button.text=vault.status(item)+"   ·   Pause"
+                        button.postDelayed(this,500)
+                    }else{
+                        val current=vault.rows(false).find{it.getString("id")==item.getString("id")}?:return
+                        button.text=if(current.optString("state")=="Ready")"100%   ·   View downloads" else vault.status(current)+"   ·   Resume"
+                    }
+                }
+            }
+            button.post(refresh)
+        }
+        s.option("View downloads by profile"){downloads()}
+        s.option("Continue in background"){}
+    }
+    private fun askNotifications(){
+        if(android.os.Build.VERSION.SDK_INT>=33&&!prefs.getBoolean("askedNotifications",false)&&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            prefs.edit().putBoolean("askedNotifications",true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),72)
+        }
+    }
+    override fun onNewIntent(intent:android.content.Intent){
+        super.onNewIntent(intent)
+        if(intent.action=="downloads")queueWindow()
+    }
     private fun dot(parent:FrameLayout):TextView{
         val b=label("",14).apply {
             tag="floating"
@@ -459,6 +536,8 @@ class MainActivity : Activity() {
             }
             true
         }
+        progressDot=b
+        b.post {trackTransfers()}
         return b
     }
     private inner class Sheet(title:String){
@@ -572,16 +651,39 @@ class MainActivity : Activity() {
     }
     private fun chooseVideo(){
         val s=Sheet("Download video")
-        val info=s.note("Looking for available formats…")
+        val info=s.note("Checking video quality…")
+        val lookup=java.util.UUID.randomUUID().toString()
+        val ended=java.util.concurrent.atomic.AtomicBoolean()
+        val began=android.os.SystemClock.elapsedRealtime()
+        val tick=object:Runnable{
+            override fun run(){
+                if(ended.get()||!s.dialog.isShowing)return
+                val seconds=(android.os.SystemClock.elapsedRealtime()-began)/1000
+                if(seconds>=75){
+                    ended.set(true)
+                    kotlin.concurrent.thread {Extractor.cancel(lookup)}
+                    info.text="The site took too long to respond."
+                    s.option("Try again"){chooseVideo()}
+                    return
+                }
+                info.text=if(seconds<5)"Checking video quality…  ${seconds}s" else "Checking available resolutions · ${seconds}s\nThis can take up to a minute."
+                info.postDelayed(this,1000)
+            }
+        }
+        info.post(tick)
+        s.dialog.setOnDismissListener {
+            if(!ended.getAndSet(true))kotlin.concurrent.thread {Extractor.cancel(lookup)}
+            info.removeCallbacks(tick)
+        }
         val title=pageName()
         val page=pageUrl()
         val profile=siteName()
         val videoHeight=player?.videoSize?.height?:0
-        fun load(){
+        fun load(fast:List<Source> = emptyList()){
             val list=nativeLink?.let {listOf(Source(it,if(videoHeight>0)"${videoHeight}p" else "Original"))}?:sources.values.toList().asReversed()
             val yt=runCatching {URI(page).host.endsWith("youtube.com")}.getOrDefault(false)
-            vault.choices(if(yt)emptyList() else list,page){rows,error->runOnUiThread{
-                if(!s.dialog.isShowing||isDestroyed)return@runOnUiThread
+            vault.choices(if(yt)fast else list,page,lookup,{ended.get()}){rows,error->runOnUiThread{
+                if(!s.dialog.isShowing||isDestroyed||ended.getAndSet(true))return@runOnUiThread
                 info.text=if(rows.isEmpty())error?:"Start a video on this page and try again." else "Choose a source you have permission to save."
                 if(rows.isEmpty()){s.option("Try again"){chooseVideo()};return@runOnUiThread}
                 val field=EditText(this).apply {
@@ -591,12 +693,25 @@ class MainActivity : Activity() {
                 s.add(field,dp(54))
                 rows.take(32).forEach {r->
                     s.option(r.label+"  ·  "+(if(r.stream)"HLS" else "Video")+"\n"+android.net.Uri.parse(r.url).host){
-                        vault.add(r,field.text.toString().trim().ifEmpty {title},profile);library()
+                        vault.add(r,field.text.toString().trim().ifEmpty {title},profile);trackTransfers();queueWindow();askNotifications()
                     }
                 }
             }}
         }
-        if(nativeLink!=null)load() else webView.evaluateJavascript("""Array.from(document.querySelectorAll('video,video source')).slice(0,20).map(v=>[v.currentSrc||v.src,v.videoHeight?v.videoHeight+'p':v.getAttribute('label')||'Original'])"""){json->
+        val host=runCatching {URI(page).host}.getOrNull().orEmpty()
+        if(host=="youtube.com"||host.endsWith(".youtube.com")){
+            val script=assets.open("qualities.js").bufferedReader().use {it.readText()}
+            webView.evaluateJavascript(script){json->
+                if(ended.get())return@evaluateJavascript
+                var videoTitle=title
+                val sizes=runCatching {
+                    val arr=org.json.JSONArray(json)
+                    videoTitle=arr.optString(0).take(140).ifBlank {title}
+                    (1 until minOf(21,arr.length())).map {arr.optInt(it)}.filter {it in 1..16384}.distinct()
+                }.getOrDefault(emptyList())
+                load(sizes.map {Source(page,"${it}p",false,it,videoTitle)})
+            }
+        }else if(nativeLink!=null)load() else webView.evaluateJavascript("""Array.from(document.querySelectorAll('video,video source')).slice(0,20).map(v=>[v.currentSrc||v.src,v.videoHeight?v.videoHeight+'p':v.getAttribute('label')||'Original'])"""){json->
             runCatching {
                 val arr=org.json.JSONArray(json)
                 for(i in 0 until arr.length()){
@@ -656,6 +771,11 @@ class MainActivity : Activity() {
         fun weight()=LinearLayout.LayoutParams(0,-1,1f)
         fun header()=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),0,dp(5),0)}
         val top=header()
+        var groupKey:String?=null
+        fun groupOf(j:org.json.JSONObject):String{
+            val p=j.getString("profile")
+            return if(p.lowercase() in setOf("youtube","youtube.com","www.youtube.com","m.youtube.com"))"YouTube" else p
+        }
         val title=textView("Downloads",23).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD}
         top.addView(title,weight())
         val search=EditText(this).apply {
@@ -676,6 +796,7 @@ class MainActivity : Activity() {
         tools.addView(sort,weight())
         var editing=false
         val edit=label("Edit",14).apply {remoteFocus()}
+        tools.addView(label("Transfers",14,"55A6FF").apply {remoteFocus();setOnClickListener{d.dismiss();queueWindow()}},dp(90),-1)
         tools.addView(edit,dp(62),-1)
         page.addView(tools,-1,dp(46))
         val content=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(13),0,dp(10),dp(18))}
@@ -703,23 +824,41 @@ class MainActivity : Activity() {
         lateinit var tick:Runnable
         fun render(){
             active.clear()
+            title.text=groupKey?.let{"‹  $it"}?:"Downloads"
+            edit.visibility=if(groupKey==null)View.GONE else View.VISIBLE
             edit.text=if(editing)"Done" else "Edit"
             sort.text="Sort by "+sortKey+"   ▾"
             content.removeAllViews()
             val q=search.text.toString().trim()
-            val list=vault.rows(false).filter {it.getString("title").contains(q,true)||it.getString("profile").contains(q,true)}
+            val list=vault.rows(false).filter {(groupKey==null||groupOf(it)==groupKey)&&(it.getString("title").contains(q,true)||groupOf(it).contains(q,true))}
                 .sortedWith(if(sortKey=="date")compareByDescending {it.getLong("date")} else compareBy {it.getString(sortKey).lowercase()})
-            var previous=""
             val format=java.text.SimpleDateFormat("MMM d, yyyy",java.util.Locale.getDefault())
-            for(j in list){
-                val site=j.getString("profile")
-                if(site!=previous){
-                    previous=site
-                    val group=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL}
-                    group.addView(label(site.take(1).uppercase(),13).apply {background=panel("247BCC","05468E",4)},dp(24),dp(24))
-                    group.addView(textView("  "+site,16).apply {typeface=android.graphics.Typeface.DEFAULT_BOLD},weight())
-                    content.addView(group,-1,dp(49))
+            if(groupKey==null){
+                for((name,items) in list.groupBy {groupOf(it)}){
+                    val row=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;remoteFocus()}
+                    val poster=ImageView(this).apply {
+                        setImageResource(R.drawable.quick_library)
+                        background=panel("20242A","14171B",6)
+                        clipToOutline=true
+                        scaleType=ImageView.ScaleType.CENTER_CROP
+                    }
+                    row.addView(poster,dp(100),dp(60))
+                    items.firstOrNull {vault.status(it)=="Ready"}?.let {preview(vault.file(it),poster)}
+                    val words=LinearLayout(this).apply {
+                        orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL
+                        setPadding(dp(14),0,0,0)
+                    }
+                    words.addView(textView(name,17))
+                    val current=items.firstOrNull {vault.active(it)}
+                    val sub=textView(if(current!=null)vault.status(current) else "${items.size} video"+if(items.size==1)"" else "s",13,"AFAFAF")
+                    words.addView(sub)
+                    if(current!=null)active.add(current to sub)
+                    row.addView(words,weight())
+                    row.addView(label("›",27,"B2B2B2"),dp(32),-1)
+                    row.setOnClickListener {groupKey=name;search.setText("");scroll.scrollTo(0,0)}
+                    content.addView(row,-1,dp(84))
                 }
+            }else for(j in list){
                 val row=LinearLayout(this).apply {gravity=Gravity.CENTER_VERTICAL;remoteFocus()}
                 val ready=vault.status(j)=="Ready"
                 val busy=vault.active(j)
@@ -751,7 +890,7 @@ class MainActivity : Activity() {
                         }
                         busy->vault.pause(j)
                         ready->{d.dismiss();stopPlayer();showHome();play(android.net.Uri.fromFile(f).toString())}
-                        else->{vault.start(j);render();page.removeCallbacks(tick);page.postDelayed(tick,800)}
+                        else->{vault.start(j);trackTransfers();render();page.removeCallbacks(tick);page.postDelayed(tick,800)}
                     }
                 }
                 val image=when{editing&&!busy->R.drawable.quick_close;busy->R.drawable.quick_pause;ready->R.drawable.quick_ready;else->R.drawable.quick_download}
@@ -781,6 +920,16 @@ class MainActivity : Activity() {
         fun update(){
             render();page.removeCallbacks(tick)
             if(active.isNotEmpty())page.postDelayed(tick,800)
+        }
+        fun up(){
+            groupKey=null;editing=false;search.setText("");scroll.scrollTo(0,0)
+        }
+        title.setOnClickListener {if(groupKey!=null)up()}
+        d.setOnKeyListener {_,code,event->
+            if(code==KeyEvent.KEYCODE_BACK&&groupKey!=null){
+                if(event.action==KeyEvent.ACTION_UP)up()
+                true
+            }else false
         }
         sort.setOnClickListener {
             val sheet=Sheet("Sort downloads")
@@ -883,6 +1032,7 @@ class MainActivity : Activity() {
         if(prefs.getStringSet("library",emptySet()).orEmpty().isNotEmpty())
             entry(if(managing)"Done" else "Manage profiles"){managing=!managing;showHome()}
         entry("Downloads"){downloads()}
+        entry("Transfers"){queueWindow()}
         entry("Watch history"){library(true)}
         col.addView(label("Open a website",14,"BBBBBB").apply {gravity=Gravity.CENTER_VERTICAL},-1,dp(48))
         val field=EditText(this).apply {
@@ -936,6 +1086,7 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
+        root.removeCallbacks(pulseRing);progressDot=null
         sources.clear();lastHistory=""
         closePage()
         root.removeAllViews()
@@ -1270,6 +1421,7 @@ class MainActivity : Activity() {
         stopPlayer()
 
         closePage()
+        root.removeCallbacks(pulseRing)
         thumbs.shutdownNow()
         super.onDestroy()
     }
