@@ -1775,16 +1775,17 @@ class MainActivity : Activity() {
         fun domain(h:String)=runCatching {
             com.google.common.net.InternetDomainName.from(h).topPrivateDomain().toString()
         }.getOrDefault(h)
+        fun siteName(domain:String):String {
+            val label=domain.substringBefore('.')
+            if(label.startsWith("xn--") || label.all { it.isDigit() })return ""
+            return label.replaceFirst(Regex("^w{2,3}[0-9]+-?"),"").replace("-","")
+        }
         val destination=domain(host)
+        val target=siteName(destination)
         return approved.any {
             val source=domain(it)
-            source==destination || when(source){
-                "9anime.me.ke","9anime.or.at" -> destination=="9anime.lu"
-                "cineb.st" -> destination=="cineb.eu"
-                "netmirror.live" -> destination=="netmirror.movie"
-                "ww5-fmovies.com" -> destination=="ww7-fmovies.com"
-                else -> false
-            }
+            val name=siteName(source)
+            source==destination || (name.isNotEmpty() && (target==name || (name.length>=4 && target.contains(name))))
         }
     }
 

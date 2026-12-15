@@ -22,16 +22,19 @@ function address(raw){
   return u
 }
 const siteKey=u=>getDomain(u.hostname,{allowPrivateDomains:true})||u.hostname
-const mirrors=new Map([
-  ['9anime.me.ke','9anime.lu'],['9anime.or.at','9anime.lu'],
-  ['cineb.st','cineb.eu'],['netmirror.live','netmirror.movie'],
-  ['ww5-fmovies.com','ww7-fmovies.com']
-])
+// Match the registrable name only. Hosts, paths and query parameters can contain decoys.
+function siteName(domain){
+  const label=domain.split('.')[0]
+  if(label.startsWith('xn--')||/^[0-9]+$/.test(label))return ''
+  return label.replace(/^w{2,3}[0-9]+-?/,'').replace(/-/g,'')
+}
 function sameSite(first,next){
   try{
     const from=siteKey(address(first)),to=siteKey(address(next))
     if(!from||!to)return false
-    return from===to||mirrors.get(from)===to
+    if(from===to)return true
+    const name=siteName(from),target=siteName(to)
+    return !!name&&(target===name||(name.length>=4&&target.includes(name)))
   }catch{return false}
 }
 function makeEngine(extra=''){
