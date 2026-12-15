@@ -29,6 +29,16 @@ function show(title,kind=''){
 box.onclose=()=>{reset();send('cover',false)}
 function leave(action,url){box.close();send(action,url)}
 function menu(action){
+ if(action?.recovery){
+   const p=state.sites.find(item=>item.id===action.recovery)
+   if(!p)return send('cover',false)
+   show('Connection failed','organize')
+   el('p',new URL(action.failed).hostname+' could not be reached. Retry or choose a new default for '+p.name+'.')
+   btn('Retry',()=>leave('reload'))
+   for(const site of p.urls)if(site!==action.failed)btn(site.slice(8),()=>leave('alternate',site))
+   btn('Back to profiles',()=>leave('close'))
+   return
+ }
  if(action==='profiles')return profiles()
  if(action==='videos')return list()
  if(action==='history')return list(true)

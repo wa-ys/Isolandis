@@ -66,6 +66,17 @@ function tick(){
   win?.webContents.send('transfer',pct)
   ticker=pct==null?null:setTimeout(tick,500)
 }
+function back(){
+  if(!guest)return
+  const wc=guest.webContents,h=wc.navigationHistory
+  let index=h.getActiveIndex()
+  if(index<=0){closeSite();return}
+  const url=h.getEntryAtIndex(index)?.url
+  // Player iframes can append history entries without changing the main URL.
+  while(index>0&&h.getEntryAtIndex(index-1)?.url===url)index--
+  if(index>0){wc.stop();h.goToIndex(index-1)}
+  else closeSite()
+}
 function closeSite(){
   if(!guest)return
   const view=guest,s=view.webContents.session
@@ -76,6 +87,7 @@ function closeSite(){
   win.contentView.removeChildView(view)
   view.webContents.close({waitForBeforeUnload:false})
   s.webRequest.onBeforeRequest(null)
+  s.clearCache().catch(()=>{})
   s.closeAllConnections().catch(()=>{})
   s.clearStorageData().catch(()=>{})
   current='';expanded=false;problem=''
@@ -86,6 +98,13 @@ function configureShield(ses){
   if(ses.shieldId)ses.unregisterPreloadScript(ses.shieldId)
   ses.shieldId=enabled?ses.registerPreloadScript({type:'frame',filePath:path.join(__dirname,'lookup','shield.js')}):null
 }
+function chooseAlternative(selected){
+  if(!guest||!currentProfile?.urls.includes(selected))return
+  currentProfile.selected=selected
+  currentProfile.url=address(selected).origin
+  fs.writeFileSync(file('library.json'),JSON.stringify(sites))
+  openSite({id:currentProfile.id})
+}
 function openSite(raw,browse=false){
   currentProfile=typeof raw==='object'?sites.find(p=>p.id===raw.id):null
   const url=address(currentProfile?.selected||raw).href
@@ -93,7 +112,7 @@ function openSite(raw,browse=false){
   closeSite()
   counter={popup:0,request:0,redirect:0}
   browser=browse;first=current=url;enabled=true;problem=''
-  const ses=session.fromPartition('isle-'+randomUUID(),{cache:false})
+  const ses=session.fromPartition('isle-'+randomUUID(),{cache:true})
   configureShield(ses)
   ses.setPermissionCheckHandler((wc,p)=>wc===guest?.webContents&&p==='fullscreen')
   ses.setPermissionRequestHandler((wc,p,cb)=>cb(wc===guest?.webContents&&p==='fullscreen'))
@@ -139,11 +158,20 @@ function openSite(raw,browse=false){
     if(reason)count(reason)
   })
   wc.on('did-navigate',(_,target)=>{if(guest===view){current=target;problem='';report()}})
-  wc.on('did-fail-load',(_,code,desc,failedUrl,main)=>{if(guest===view&&main&&code!==-3){problem='Cannot load this page · '+desc;report()}})
+  wc.on('did-fail-load',(_,code,desc,failedUrl,main)=>{
+    if(guest!==view||!main||code===-3)return
+    problem='Cannot load this page · '+desc
+    report()
+    if([-101,-102,-105,-118,-7].includes(code)&&!covered&&currentProfile?.urls.length>1){
+      cover(true)
+      win.webContents.send('menu',{recovery:currentProfile.id,failed:currentProfile.selected})
+    }
+  })
   wc.on('render-process-gone',()=>{if(guest===view){closeSite();problem='Page closed. Try opening it again.';report()}})
   wc.on('enter-html-full-screen',()=>{if(guest===view){expanded=true;win.setFullScreen(true);fit()}})
   wc.on('leave-html-full-screen',()=>{if(guest===view){expanded=false;win.setFullScreen(false);fit()}})
   wc.on('before-input-event',(e,key)=>{
+    if(key.type==='keyDown'&&((key.alt&&key.key==='ArrowLeft')||key.key==='BrowserBack')){e.preventDefault();back();return}
     if(key.type==='keyDown'&&(key.meta||key.control)&&key.key.toLowerCase()==='w'){e.preventDefault();closeSite()}
   })
   win.contentView.addChildView(view)
@@ -179,11 +207,7 @@ ipcMain.handle('control',async(e,action,value)=>{
         orb.webContents.send('state',{urls:currentProfile?.urls||[],selected:currentProfile?.selected})
         orb.webContents.focus()
       }else if(value.action?.site&&currentProfile?.urls.includes(value.action.site)){
-        const selected=value.action.site
-        currentProfile.selected=selected
-        currentProfile.url=address(selected).origin
-        fs.writeFileSync(file('library.json'),JSON.stringify(sites))
-        openSite({id:currentProfile.id})
+        chooseAlternative(value.action.site)
       }
       else if(value.action){cover(true);win.webContents.send('menu',value.action)}
       else guest?.webContents.focus()
@@ -218,6 +242,7 @@ ipcMain.handle('control',async(e,action,value)=>{
     }
     switch(action){
       case 'open':openSite(value);break
+      case 'alternate':chooseAlternative(value);break
       case 'save':{
         const p=profile(value),old=sites.find(s=>s.id===value.previous)
         if(typeof value==='string'&&sites.some(s=>s.url===p.url))break
@@ -238,7 +263,7 @@ ipcMain.handle('control',async(e,action,value)=>{
       case 'remove':sites=sites.filter(s=>s.id!==value);fs.writeFileSync(file('library.json'),JSON.stringify(sites));break
       case 'close':closeSite();break
       case 'reload':guest?.webContents.reload();break
-      case 'back':guest?.webContents.navigationHistory.goBack();break
+      case 'back':back();break
       case 'toggle':if(guest){enabled=!enabled;configureShield(guest.webContents.session);guest.webContents.reload()}break
       case 'browse':openSite(value,true);break
       case 'go':if(browser&&guest)guest.webContents.loadURL(address(value).href).catch(()=>{});break

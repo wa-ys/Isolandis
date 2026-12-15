@@ -30,11 +30,24 @@ async function launch(switchSites){
     await orb('document.querySelectorAll(".sitePicker button")[1].click()').catch(()=>{})
     await w.waitForTimeout(1000)
     assert.equal(await url(),'https://backup.example.net/home')
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].contentView.children[0].webContents.executeJavaScript("history.pushState({},'', '/episode');history.pushState({},'', '/episode')"))
+    assert.equal(await url(),'https://backup.example.net/episode')
+    await w.click('#back')
+    await w.waitForTimeout(500)
+    assert.equal(await url(),'https://backup.example.net/home')
+    await app.evaluate(({BrowserWindow})=>{
+      const wc=BrowserWindow.getAllWindows()[0].contentView.children[0].webContents
+      wc.emit('did-fail-load',{},-101,'ERR_CONNECTION_RESET',wc.getURL(),true)
+    })
+    await w.getByText('Connection failed',{exact:true}).waitFor()
+    await w.getByText('third.example.com/all-movies',{exact:true}).click()
+    await w.waitForTimeout(700)
+    assert.equal(await url(),'https://third.example.com/all-movies')
     await w.click('#close')
     assert.equal(await w.evaluate(value=>window.isle.send('bulk',value),links),0)
     await open()
   }
-  assert.equal(await url(),'https://backup.example.net/home')
+  assert.equal(await url(),'https://third.example.com/all-movies')
  }finally{await app.close()}
 }
 ;(async()=>{

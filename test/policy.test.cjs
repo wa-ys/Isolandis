@@ -32,3 +32,11 @@ test('bulk import preserves heading groups, paths and the selected address',()=>
  assert.equal(sites[0].selected,'https://backup.example.org/home')
  assert.equal(parse('example.org,example.net example.com').length,3)
 })
+test('mirror routes and floating player advertisements',()=>{
+ assert(sameSite('9anime.me.ke','9anime.lu'))
+ assert(!sameSite('9anime.me.ke','9anime.lu.example.com'))
+ assert(!sameSite('example.org','9anime.lu'))
+ for(const host of ['qn.zamiaboort.com','pr.snarescarate.com','jh.foxcalqued.cyou'])
+   assert.equal(decide(first,{url:'https://'+host+'/loader.js',resourceType:'script'},engine),'request')
+ assert.equal(decide(first,{url:'https://www.google.com/recaptcha/api.js',resourceType:'script'},engine),'')
+})

@@ -41,7 +41,7 @@
   const style=document.createElement('style')
   style.id='isle-clean-style'
   style.textContent=`
-   ins.adsbygoogle,[data-ad-slot],[data-ad-unit],[data-ad-client],iframe[src*="doubleclick.net"],iframe[src*="googlesyndication.com"],[id^="google_ads_iframe"],.ad-banner,.sticky-ad,.video-ad-overlay,.jw-ad-overlay,.ad-container,.floating-ad,.ad-popup,.popup-ad,.hover-ad,.ad-interstitial,.ad-overlay,.ad-placement,.banner-ad,.advertisement,[data-testid="placementTracking"] [data-testid="promotedIndicator"]{display:none!important}
+   #a9-float,[data-shb="1"]:has(>iframe[src*="foxcalqued.cyou"]),ins.adsbygoogle,[data-ad-slot],[data-ad-unit],[data-ad-client],iframe[src*="doubleclick.net"],iframe[src*="googlesyndication.com"],[id^="google_ads_iframe"],.ad-banner,.sticky-ad,.video-ad-overlay,.jw-ad-overlay,.ad-container,.floating-ad,.ad-popup,.popup-ad,.hover-ad,.ad-interstitial,.ad-overlay,.ad-placement,.banner-ad,.advertisement,[data-testid="placementTracking"] [data-testid="promotedIndicator"]{display:none!important}
   `+(yt?`
    #cinematics,#cinematics-container,.ad-showing .ytp-progress-bar-container,.ad-showing .ytp-caption-window-container,.ad-showing .ytp-time-display{display:none!important}
    ytd-ad-slot-renderer,ytm-ad-slot-renderer,ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-video-renderer,ytm-promoted-video-renderer,ytd-promoted-sparkles-text-search-renderer,ytd-action-companion-ad-renderer,ytd-companion-slot-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,.ytp-ad-player-overlay-flyout-cta,.ytp-ad-action-interstitial,.ytp-ad-image-overlay,.ad-showing video,.ad-interrupting video{visibility:hidden!important}

@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private val playerFilter by lazy { assets.open("shield.js").bufferedReader().use { it.readText() } }
     private val videoAdPath = Regex("""(?:^|/)(?:vast|vmap|preroll|midroll|postroll|adtag|video-ads?|ima3|googima)(?:[._-](?:min|v?[0-9]+))?(?:[.](?:xml|json|js|php|mp4|m3u8))?(?:/|$)""",RegexOption.IGNORE_CASE)
     private val blockedHosts = setOf(
+        "zamiaboort.com","snarescarate.com","foxcalqued.cyou","dtscout.com","dtscdn.com","mrktmtrcs.net",
         "gidotariesleprous.cfd", "kn4ypy1wovr75kl.cfd", "vinnyvower.cfd",
         "rtmark.net",
         "imasdk.googleapis.com", "adserver.jwplayer.com", "ads.pubmatic.com", "adsrvr.org",
@@ -1637,9 +1638,21 @@ class MainActivity : Activity() {
                 if(filtering.get() && view===webView && activeProfile!=null) view.evaluateJavascript(bannerFilter,null)
             }
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-                if (request?.isForMainFrame == true) {
-                    Toast.makeText(this@MainActivity, "Page failed to load. Tap the dot for options.", Toast.LENGTH_LONG).show()
-                }
+                if(view!==webView||request?.isForMainFrame!=true||activeProfile!==profile)return
+                val key=profile.key
+                if(key!=null&&profile.urls.size>1&&error?.errorCode in setOf(ERROR_CONNECT,ERROR_HOST_LOOKUP,ERROR_TIMEOUT,ERROR_IO,ERROR_UNKNOWN)){
+                    val sheet=librarySheet("Connection failed")
+                    sheet.note("Could not reach "+request.url.host+". Retry or choose a new default for "+profile.name+".")
+                    sheet.option("Retry"){webView.reload()}
+                    profile.urls.filterIndexed {i,_->i!=urlIndex}.forEach {link->
+                        sheet.option(link.removePrefix("https://")){
+                            val next=listOf(link)+profile.urls.filter {it!=link}
+                            prefs.edit().putString("urls:"+key,org.json.JSONArray(next).toString()).apply()
+                            stopPlayer();showHome();openSaved(key)
+                        }
+                    }
+                    sheet.option("Back to profiles"){showHome()}
+                }else Toast.makeText(this@MainActivity, "Page failed to load. Tap the dot for options.", Toast.LENGTH_LONG).show()
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -1721,7 +1734,14 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if(player!=null){stopPlayer();return}
         if (customView != null) { exitFullscreen(); return }
-        if (::webView.isInitialized && activeProfile != null && webView.canGoBack()) webView.goBack()
+        if (::webView.isInitialized && activeProfile != null && webView.canGoBack()) {
+            val stack=webView.copyBackForwardList()
+            val current=stack.currentIndex
+            var target=current-1
+            while(target>0&&stack.getItemAtIndex(target)?.url==stack.currentItem?.url)target--
+            if(current>0){webView.stopLoading();webView.goBackOrForward(target-current)}
+            else webView.goBack()
+        }
         else if (activeProfile != null) showHome()
         else super.onBackPressed()
     }
@@ -1742,7 +1762,9 @@ class MainActivity : Activity() {
         fun domain(h:String)=runCatching {
             com.google.common.net.InternetDomainName.from(h).topPrivateDomain().toString()
         }.getOrDefault(h)
-        return approved.any { domain(it)==domain(host) }
+        return approved.any {
+            domain(it)==domain(host)||(domain(it) in setOf("9anime.me.ke","9anime.or.at")&&domain(host)=="9anime.lu")
+        }
     }
 
     private fun isAdHost(host: String): Boolean {

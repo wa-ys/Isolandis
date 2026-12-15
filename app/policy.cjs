@@ -2,6 +2,7 @@ const {getDomain}=require('tldts')
 let Request
 const rules=[
   'doubleclick.net','googlesyndication.com','googleadservices.com','imasdk.googleapis.com',
+  'zamiaboort.com','snarescarate.com','foxcalqued.cyou','dtscout.com','dtscdn.com','mrktmtrcs.net',
   'adnxs.com','adservice.google.com','popads.net','popcash.net','adsterra.com',
   'exoclick.com','taboola.com','outbrain.com','scorecardresearch.com','google-analytics.com',
   'ads-twitter.com','ads-api.twitter.com','ads-api.x.com','ads.facebook.com','an.facebook.com','ad.doubleclick.net',
@@ -22,7 +23,11 @@ function address(raw){
 }
 const siteKey=u=>getDomain(u.hostname,{allowPrivateDomains:true})||u.hostname
 function sameSite(first,next){
-  try{return siteKey(address(first))===siteKey(address(next))}catch{return false}
+  try{
+    const from=siteKey(address(first)),to=siteKey(address(next))
+    if(!from||!to)return false
+    return from===to||(['9anime.me.ke','9anime.or.at'].includes(from)&&to==='9anime.lu')
+  }catch{return false}
 }
 function makeEngine(extra=''){
  const blocker=require('@ghostery/adblocker')
